@@ -2,6 +2,8 @@
 
 [English](benchmarks.md) · Français · [API et exemples](../README.fr.md)
 
+Cet essai conserve tous les lecteurs dans l’anneau. Pour une tâche qui lit la trame après le réemploi de sa case d’origine, voir le [benchmark du relais asynchrone](async-handoff.fr.md).
+
 ## Machine et protocole
 
 | | Configuration |

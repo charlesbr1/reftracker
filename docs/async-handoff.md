@@ -1,0 +1,88 @@
+# A frame that outlives its ring slot
+
+English · [Français](async-handoff.fr.md) · [RefTracker](../README.md)
+
+A decoder running on the ring thread delegates a full-frame calculation to a slower thread. The decoder still reads a field from the payload after sending it and then moves on. The slow thread must see exactly the bytes it was sent, even if the producer has already overwritten the original ring slot. This workload exercises the case for independent ownership. The [fixed fan-out experiment](benchmarks.md) measures a different contract in which every reader stays inside the ring.
+
+## What runs on each thread
+
+1. The producer fills every byte with a sequence-dependent pattern and publishes one frame at a time through a four-slot, single-producer LMAX Disruptor.
+2. The ring handler sends a frame reference to a separate, bounded inbox. It reads and validates a byte through its own reference *after* the send, then returns its right and advances. In the two copy modes it copies the payload before the send.
+3. The slow thread processes the inbox in order. It validates the sequence, checksums every byte against the closed-form expected value and executes a fixed amount of additional CPU work (`Blackhole.consumeCPU(256)`). At the start of each 16-message window it waits until the relay has handled four later messages. The producer has therefore already reused that first ring slot before the delayed read can start. Every fork checks the count of these witnessed wraparounds.
+4. The producer waits for all 16 tasks and the relay at the end of the window. Counts include completed work, with equal backpressure in every mode. Measurements model a continuously active CPU reader with a bounded backlog. Sleeping I/O tasks and independently varying delays would be different workloads.
+
+| Mode | What the slow task receives |
+|---|---|
+| RefTracker | The original array in an independently pooled frame. The relay retains one additional right, sends it, finishes its own access and releases. The last holder returns the frame to a 16-entry stock. |
+| Netty | The same independent stock and handoff using a real `AbstractReferenceCounted.retain()` and two `release()` calls. The release callback rearms the counter and returns the frame. |
+| Fresh + GC | One new frame and array per message. The relay and slow task share the original through ordinary Java references. |
+| Disruptor + pooled copy | Four ring-owned source arrays and 16 preallocated destinations. The relay copies all bytes with `System.arraycopy` and hands exclusive ownership of the destination to the slow task. |
+| Disruptor + fresh copy | Four ring-owned source arrays. The relay allocates a frame and destination array, copies all bytes and lets the GC reclaim the copy. |
+
+Both counting modes use the same `ArrayBlockingQueue` stock. All five modes use the same preallocated task inbox and real ring. No Runnable, Future, task wrapper or checkout-id string is allocated per handoff. The checked acquisition by id is available in RefTracker and is outside this direct handoff path. A relay that gives up all further access can transfer its original right and save the retain. Here the post-send read is part of the workload.
+
+## Completed throughput
+
+Thousands of completed messages per second. Each cell is the median of four fork means. The large-frame figure shows the median **within-round** percentage difference relative to each alternative and the full observed range. Differences that straddle zero varied in direction between rounds.
+
+At 1 MiB, RefTracker’s median paired differences were −0.3% against Netty, −0.6% against the pooled copy, +1.8% against the fresh copy and +2.6% against GC. Each comparison changed direction across the four rounds. The run establishes that sharing eliminates a payload copy. It gives no consistent throughput winner at this size.
+
+| Payload | RefTracker | Netty | Fresh + GC | Pooled copy | Fresh copy |
+|---|---:|---:|---:|---:|---:|
+| 64 B | 660.15 | 601.73 | 1,721.80 | 705.59 | 792.55 |
+| 256 B | 1,501.15 | 1,395.55 | 1,476.26 | 1,439.51 | 1,531.50 |
+| 512 B | 1,247.61 | 1,283.76 | 1,380.77 | 1,296.89 | 1,371.58 |
+| 1 KiB | 1,017.38 | 988.08 | 1,060.01 | 983.61 | 1,009.72 |
+| 4 KiB | 450.03 | 455.73 | 462.60 | 445.77 | 452.13 |
+| 16 KiB | 137.92 | 140.21 | 128.23 | 134.67 | 133.23 |
+| 32 KiB | 74.03 | 73.14 | 72.19 | 72.36 | 72.39 |
+| 64 KiB | 37.55 | 36.43 | 37.02 | 36.95 | 37.48 |
+| 128 KiB | 19.00 | 18.62 | 18.69 | 19.10 | 18.70 |
+| 256 KiB | 9.47 | 9.56 | 9.37 | 9.63 | 9.44 |
+| 512 KiB | 4.81 | 4.83 | 4.54 | 4.59 | 4.64 |
+| 1 MiB | 2.39 | 2.41 | 2.32 | 2.40 | 2.35 |
+
+![Throughput across twelve frame sizes](charts/slow-throughput-en.svg)
+
+![Paired throughput differences for large frames](charts/slow-large-en.svg)
+
+## Allocation per message
+
+Bytes per completed message from the JMH GC profiler. The two allocating modes create one frame and its array each time. The pooled modes keep their payload arrays. Fixed measurement overhead amortizes over fewer messages for large payloads. For example, a small nonzero value for a pooled mode does not imply that a new payload array was created.
+
+| Payload | RefTracker | Netty | Fresh + GC | Pooled copy | Fresh copy |
+|---|---:|---:|---:|---:|---:|
+| 64 B | 0.5 | 0.4 | 104.0 | 0.7 | 104.1 |
+| 256 B | 1.0 | 1.0 | 296.0 | 1.0 | 296.0 |
+| 512 B | 0.3 | 0.3 | 552.1 | 1.3 | 552.1 |
+| 1 KiB | 1.0 | 1.2 | 1,064.1 | 0.3 | 1,064.1 |
+| 4 KiB | 1.0 | 1.2 | 4,136.1 | 0.2 | 4,136.2 |
+| 16 KiB | 0.5 | 0.5 | 16,424.5 | 0.7 | 16,424.5 |
+| 32 KiB | 0.9 | 1.0 | 32,809.0 | 1.0 | 32,809.0 |
+| 64 KiB | 1.9 | 1.9 | 65,577.9 | 1.9 | 65,577.9 |
+| 128 KiB | 3.8 | 3.7 | 131,115.8 | 3.6 | 131,115.8 |
+| 256 KiB | 7.4 | 7.5 | 262,191.5 | 7.3 | 262,191.4 |
+| 512 KiB | 14.6 | 14.6 | 524,343.6 | 15.3 | 524,343.3 |
+| 1 MiB | 29.4 | 29.0 | 1,048,645.9 | 29.0 | 1,048,645.4 |
+
+## When memory affects the choice
+
+At **1 MiB**, with **16 tasks deliberately held** and all relay rights already returned, the JVM reported about **34 MiB** of occupied heap for RefTracker and Netty, and about **42 MiB** for either copy strategy. The four ring-owned source arrays explain the extra live payload in the copy modes. Once everything drained, the GC-only case fell to **1.7 MiB** of occupied heap, while RefTracker kept **33.7 MiB** for reuse. G1 chose 1 MiB regions here. A 1 MiB byte array plus its header occupies two regions, which explains why sixteen such arrays can account for roughly 32 MiB of heap occupancy. [G1 and humongous objects](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
+
+OS resident memory behaved differently. At that drained checkpoint the median process RSS was about **77 MiB** for RefTracker and **119 MiB** for fresh GC frames, even though the latter had less live heap. RSS includes runtime, code, thread stacks and resident pages the JVM can reuse. These are warmed snapshots under a fixed heap, not peaks or process size limits. The focused sample shows when the pool retains capacity or copying requires two working sets. [1 MiB heap and RSS observations](../benchmarks/results-slow/memory-1m.csv)
+
+## Machine and reproduction
+
+MacBook Air (Mac14,2), Apple M2, 8 CPU cores (4 performance and 4 efficiency), 16 GiB unified memory, macOS 27.0.1 arm64. HotSpot 27.0.1.1, G1, `-Xms256m -Xmx256m`, Disruptor 4.0.0, Netty 4.2.21.Final, JMH 1.37. Three application threads, no core pinning. All 12 payload sizes are binary units and exclude object headers.
+
+The throughput run used 240 sequential JVMs, three 250 ms warmups and four 300 ms measurements per fork. Modes run in opposite order in paired rounds at each size. JMH creates a fresh fork for each cell. The separate memory campaign used three JVMs for each size and mode (180 processes). Each warmed up for 12 windows, held 16 tasks, then drained them. There were three explicit full collections before each heap reading, and the parent sampled process RSS with `ps` at that same checkpoint. Forced collections and RSS sampling took place outside the throughput runs.
+
+```sh
+export JAVA_HOME=/path/to/a/full/jdk
+python3 benchmarks/slow.py throughput --out build/slow-run
+python3 benchmarks/slow.py memory --out build/slow-memory
+# A short run for the four largest frame sizes
+python3 benchmarks/slow.py throughput --sizes 131072 262144 524288 1048576 --rounds 1 --out build/large-smoke
+```
+
+[Java benchmark](../benchmarks/SlowHandoff.java) · [All throughput forks](../benchmarks/results-slow/forks.csv) · [Raw JMH observations (gzip)](../benchmarks/results-slow/jmh.jsonl.gz) · [Chart generator](../benchmarks/slow_report.py)

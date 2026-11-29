@@ -109,17 +109,21 @@ Le relais et le partage directs ne créent aucun objet de suivi par tâche. Un `
 
 Si l’analyse de la trame 12 traîne, la trame 13 peut déjà revenir à son stock. Dans un anneau, un consommateur qui garde sa séquence en arrière peut finir par bloquer le producteur au prochain tour. S’il avance sa séquence tout en confiant le contenu d’une case à une tâche asynchrone, cette tâche a besoin d’une copie ou d’une garantie de durée de vie indépendante. L’anneau peut transporter une référence vers une trame suivie séparément. Le benchmark mesure précisément le coût de cette association. [Guide Disruptor](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Netty](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) · [Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html)
 
-## Performances et mémoire
+## Quand la tâche lente survit à sa case dans l’anneau
 
-Un producteur écrit chaque octet. Trois threads lecteurs lisent chacun tous les octets. Machine de test : **MacBook Air (Mac14,2), Apple M2, 8 cœurs CPU (4 performance et 4 efficacité), 16 Gio de mémoire unifiée**, macOS 27.0.1 arm64. HotSpot 27.0.1.1, G1 et tas fixe de 128 Mio. Les tailles vont de 64 octets à 64 Kio.
+Le producteur publie dans un **Disruptor à quatre cases**. Le worker de l’anneau confie un calcul sur la trame à un thread plus lent, lit encore un octet après l’envoi et passe à la suite. Pour la première tâche de chaque fenêtre de 16, le banc attend que le producteur ait réutilisé sa case avant d’autoriser la lecture retardée. Les cinq variantes doivent retrouver la bonne séquence et la bonne somme des octets.
 
-![Débit par taille de trame sur le même transport Disruptor](docs/charts/throughput-fr.svg)
+![Débit des tâches asynchrones terminées](docs/charts/slow-throughput-fr.svg)
 
-![Tas conservé après restitution des trames](docs/charts/memory-fr.svg)
+À **1 Mio par trame**, RefTracker termine **2 388 messages/s**, Netty **2 408**, Disruptor copiant vers un tampon préalloué **2 402**, Disruptor allouant une copie neuve **2 346**, et les objets neufs partagés via le GC **2 321**. À cette taille, le sens de chaque écart avec RefTracker a changé selon la ronde. RefTracker et Netty évitent tous deux de copier la trame entière et d’allouer un autre tableau. Au débit mesuré, la copie neuve duplique environ 2,3 Gio de données par seconde. Le témoin GC évite lui aussi la copie, mais alloue un tableau neuf à chaque publication.
 
-À **64 octets**, l’anneau seul atteint **9,20 M messages/s**, le même anneau avec RefTracker **6,11 M/s** et les trames neuves confiées au GC **9,04 M/s**. À **4 Kio**, les médianes de l’anneau seul et du mode RefTracker sont de **0,380 et 0,413 M/s**. À **64 Kio**, elles sont de **0,031 et 0,024 M/s**. Pour une diffusion fixe, les séquences des consommateurs évitent une mise à jour du compteur par lecteur. Le suivi individuel devient intéressant quand les trames doivent pouvoir survivre à leur passage dans ce pipeline.
+![Écarts mesurés sur les grandes trames et dispersion par ronde](docs/charts/slow-large-fr.svg)
 
-Le premier graphique garde le même transport et le même travail de lecture. Le témoin GC crée une trame et un tableau neufs par publication. L’expérience mémoire utilise des JVM distinctes et mesure le tas après collecte complète, pendant l’emprunt puis au repos. Les tableaux détaillent également le flux d’allocation et la RAM résidente de tout le processus. [Mesures et reproduction](docs/benchmarks.fr.md) · [Autre transport avec stock indépendant](research/bench/mesures/resultats.csv)
+**Pour la mémoire, la différence vient des tableaux qui restent vivants.** À 1 Mio avec 16 tâches en attente, RefTracker et Netty occupent environ 34 Mio de tas Java, contre 42 Mio pour les deux variantes à copie. Après restitution, RefTracker conserve 33,7 Mio pour réemploi et le témoin GC redescend à 1,7 Mio. Au même instant, leurs processus occupent environ 77 et 119 Mio de RAM résidente respectivement. Ce sont deux mesures différentes sur les mêmes JVM.
+
+Mesures sur MacBook Air M2 (4 cœurs performance + 4 efficacité, 16 Gio), macOS arm64, HotSpot 27.0.1.1 et G1. **12 tailles de 64 octets à 1 Mio**, quatre JVM de débit indépendantes par taille et par mode. Les tableaux précisent le coût d’allocation et distinguent la copie neuve de la copie préallouée. [Résultats, protocole et reproduction](docs/async-handoff.fr.md)
+
+Pour une **diffusion fixe** où les lecteurs finissent dans l’anneau, Disruptor peut réutiliser directement ses cases. L’essai antérieur à trois lecteurs mesurait, à 64 octets, 9,20 M messages/s pour l’anneau seul, 6,11 M/s avec RefTracker et 9,04 M/s pour les trames neuves confiées au GC. [Benchmark à destinataires fixes](docs/benchmarks.fr.md)
 
 ## Compiler et vérifier
 

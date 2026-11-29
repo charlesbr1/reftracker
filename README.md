@@ -110,17 +110,21 @@ The direct handoff and sharing paths allocate no tracker object per task. A succ
 
 For example, if analysis of frame 12 is slow, frame 13 can go straight back to its own stock as soon as its holders finish. In a gated ring, a consumer that leaves sequence 12 unfinished can eventually hold up the producer at wraparound. If a handler advances its sequence and hands a slot's contents to asynchronous work, it needs a separate ownership arrangement or a copy. A ring can transport a reference to a separately tracked frame. This is also how the benchmark below measures the cost of adding such a lifetime. [Disruptor guide](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Netty](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) · [Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html)
 
-## Performance and memory
+## When the slow task outlives its ring slot
 
-One producer writes every payload byte. Three reader threads each read every byte. The tested machine was a **MacBook Air (Mac14,2), Apple M2, 8 CPU cores (4 performance + 4 efficiency), 16 GiB unified memory**, macOS 27.0.1 arm64. The benchmarks used HotSpot 27.0.1.1 and G1 with a fixed 128 MiB heap. Payloads range from 64 B to 64 KiB.
+A producer publishes frames through a **four-slot Disruptor**. The ring worker delegates a full-frame calculation to a slower thread, reads one byte after the handoff, then moves on. For the first task in every window of 16, the benchmark waits until the producer has reused its original ring slot before allowing the delayed read. All five implementations must still deliver the right sequence and checksum.
 
-![Throughput by payload on the same Disruptor transport](docs/charts/throughput-en.svg)
+![Completed asynchronous tasks per second](docs/charts/slow-throughput-en.svg)
 
-![Heap retained after all frames are returned](docs/charts/memory-en.svg)
+At **1 MiB per frame**, RefTracker completed **2,388 messages/s**, Netty **2,408**, Disruptor copying into a preallocated buffer **2,402**, Disruptor allocating a new copy **2,346**, and fresh objects shared through GC **2,321**. Each comparison with RefTracker changed direction across the four rounds. Both RefTracker and Netty avoid a full payload copy and a new payload allocation. At its measured throughput, fresh copying duplicates about 2.3 GiB of payload each second. The GC-only handoff also avoids copying, but allocates a new array per publication.
 
-At **64 B**, the native ring completed **9.20 M messages/s**, the same ring with RefTracker **6.11 M/s**, and fresh GC-managed frames **9.04 M/s**. At **4 KiB**, the native and tracked medians were **0.380 and 0.413 M/s**. At **64 KiB**, they were **0.031 and 0.024 M/s**. For a fixed fan-out, consumer sequences alone can avoid a counter update from every reader. Independent ownership earns its cost when frames need to outlive that fixed pipeline.
+![Large-frame throughput differences and observed ranges](docs/charts/slow-large-en.svg)
 
-The first graph holds transport and reader work constant. The GC mode creates a fresh frame and byte array for every publication. The memory experiment runs in separate JVMs, forces full collections and measures checked-out and idle states. See the numerical tables for allocation per message and whole-process RSS. [Measurements, hardware and reproduction](docs/benchmarks.md) · [Independent pool transport comparison](research/bench/mesures/resultats.csv)
+**Memory comes down to what stays live.** At 1 MiB with 16 pending tasks, RefTracker and Netty occupied about 34 MiB of Java heap, compared with 42 MiB for either copy strategy. After all returns, RefTracker kept 33.7 MiB ready for reuse and the GC-only case fell to 1.7 MiB. At that same checkpoint their whole-process RSS was about 77 and 119 MiB respectively. Those are two different measurements of the same JVMs.
+
+Measured on a MacBook Air M2 (4 performance + 4 efficiency cores, 16 GiB), macOS arm64, HotSpot 27.0.1.1 and G1. **12 sizes from 64 B to 1 MiB**, four independent throughput forks per size and mode. The tables include the allocation cost and both fresh and preallocated copy baselines. [Results, method and reproduction](docs/async-handoff.md)
+
+For a **fixed fan-out** where all readers finish inside the ring, Disruptor can reuse its own slots directly. The earlier three-reader experiment measured 9.20 M messages/s for the native ring, 6.11 M/s with RefTracker and 9.04 M/s for fresh GC frames at 64 B. [Fixed fan-out benchmark](docs/benchmarks.md)
 
 ## Build and verify
 

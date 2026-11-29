@@ -2,6 +2,8 @@
 
 English · [Français](benchmarks.fr.md) · [API and examples](../README.md)
 
+This experiment keeps every reader inside the ring. For a task that reads the frame after its original slot has been reused, see the [asynchronous handoff experiment](async-handoff.md).
+
 ## Machine and protocol
 
 | | Configuration |

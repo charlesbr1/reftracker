@@ -1,0 +1,3 @@
+2017 SHA-256 5a1ef7c09abfdf14ef442d3da1de65e18a76d338144a61096fa28ce85e2abcef
+2017: A a rendu ses trois droits. Le compteur réarmé à 1 passe à 2 au réveil du lecteur retardé.
+B a rendu ses trois droits. Compteur résiduel = 1, pool vide, aucun retour pour B.

@@ -1,0 +1,267 @@
+package reftracker;
+
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.util.Objects;
+import java.util.function.Consumer;
+
+/**
+ * Tracks ownership of one reusable object across threads. Each checkout starts with one
+ * right. A handoff transfers responsibility for returning the right and leaves the
+ * counter unchanged. The final return calls {@link #release()} on the returning thread.
+ *
+ * <p>Fill the payload and set {@link #id} before publishing the object through a
+ * thread-safe channel. A holder may read the payload until it transfers or returns
+ * its right. Coordinate concurrent writes separately. Each right must be returned
+ * exactly once, including rights for deliveries that were rejected.
+ */
+public abstract class RefTracker {
+    private static final long RIGHT = 2L;
+    private static final long CLOSED = 1L;
+    private static final long ADMISSION_WATERMARK = 0xffff_ffffL;
+    private static final long MAX_ADMITTED_PROBES = Integer.MAX_VALUE;
+
+    private static final class Cell {
+        private static final long REVIVED = Long.MIN_VALUE;
+        private static final VarHandle RIGHTS;
+        private static final VarHandle PINS;
+        private static final VarHandle STANDBY;
+        static {
+            try {
+                MethodHandles.Lookup lookup = MethodHandles.lookup();
+                RIGHTS = lookup.findVarHandle(Cell.class, "rights", long.class);
+                PINS = lookup.findVarHandle(Cell.class, "pins", long.class);
+                STANDBY = lookup.findVarHandle(Cell.class, "standby", Cell.class);
+            } catch (ReflectiveOperationException failure) {
+                throw new ExceptionInInitializerError(failure);
+            }
+        }
+
+        private volatile long rights = RIGHT;
+        // The low 63 bits count active probes, at most one per live Java thread.
+        // The high bit permanently marks a weak revival of a transient zero.
+        private volatile long pins;
+        private volatile Cell standby;
+
+        // Every weak acquisition prepares a successor before it can pin or revive zero.
+        // A failed strong CAS means another thread installed a fresh successor.
+        private void ensureStandby() {
+            if (standby == null) STANDBY.compareAndSet(this, null, new Cell());
+        }
+    }
+
+    /**
+     * Identifies the current checkout. Assign it before publication and keep it stable
+     * until retirement. Choose a value distinct from any checkout a caller may still name.
+     * The tracker clears this field before invoking {@link #release()}.
+     */
+    protected volatile String id;
+    private volatile Cell current = new Cell();
+
+    /** Creates a tracker with one right for its initial owner. */
+    protected RefTracker() {}
+
+    /**
+     * Recycles the object after the last right has been returned. Clear payload references
+     * as needed before making the object available in the pool. Once it is published,
+     * another thread may start the next checkout before this method returns.
+     */
+    protected abstract void release();
+
+    /**
+     * Tries to acquire a right on the checkout identified by {@code expectedId}.
+     * The caller may hold an old Java reference. On success it must return the right
+     * after its last access. A first probe on a counter cell may allocate a spare cell.
+     *
+     * @param expectedId checkout id, compared using {@link String#equals(Object)}
+     * @return true if acquired, false if the checkout has changed, is closing, or its admission limit is reached
+     * @throws NullPointerException if the id is null
+     */
+    public final boolean acquireReference(String expectedId) {
+        Objects.requireNonNull(expectedId, "expectedId");
+        Cell cell = current;
+        if (!expectedId.equals(id)) return false;
+        cell.ensureStandby();
+        long pinsBefore = (long) Cell.PINS.getAndAdd(cell, 1L);
+        try {
+            // This region does not call user code. Each probe occupies one live thread.
+            if ((pinsBefore & Long.MAX_VALUE) >= MAX_ADMITTED_PROBES) return false;
+            if (current != cell || !expectedId.equals(id)) return false;
+            long observed = cell.rights;
+            if ((observed & CLOSED) != 0 || (observed >>> 1) >= ADMISSION_WATERMARK) return false;
+            long previous = (long) Cell.RIGHTS.getAndAdd(cell, RIGHT);
+            // A successful acquisition from zero holds its right until the mark is visible.
+            if (previous == 0L) Cell.PINS.getAndBitwiseOr(cell, Cell.REVIVED);
+            return (previous & CLOSED) == 0;
+        } finally {
+            Cell.PINS.getAndAdd(cell, -1L);
+        }
+    }
+
+    /**
+     * Adds one right while the caller holds its own right.
+     *
+     * @return true if the extra right was added
+     * @see #retainOwnedReferences(int)
+     */
+    public final boolean retainOwnedReference() {
+        return retainOwnedReferences(1);
+    }
+
+    /**
+     * Adds rights in one counter update. The caller must hold its own right throughout
+     * the call. Each concurrent caller needs a distinct right. A successful caller is
+     * responsible for the added rights until it transfers or returns them.
+     *
+     * @param additional number of rights to add, or zero to keep the current count
+     * @return true on success, false if the admission limit prevents the addition
+     * @throws IllegalArgumentException if the argument is negative
+     */
+    public final boolean retainOwnedReferences(int additional) {
+        if (additional < 0) throw new IllegalArgumentException("Negative number of additional rights");
+        if (additional == 0) return true;
+        Cell cell = current;
+        // The raw word can use bit 63. Decode the unsigned count with >>>.
+        if ((cell.rights >>> 1) > ADMISSION_WATERMARK - additional) return false;
+        Cell.RIGHTS.getAndAdd(cell, RIGHT * additional);
+        return true;
+    }
+
+    /**
+     * Returns one owned right if the supplied id matches. A mismatched id leaves the
+     * counter unchanged. Repeating a return for the same checkout can consume another
+     * holder's right.
+     *
+     * @param expectedId checkout id, or null to return the right unconditionally
+     */
+    public final void releaseReference(String expectedId) {
+        if (expectedId == null || expectedId.equals(id)) releaseReference();
+    }
+
+    /**
+     * Returns one owned right after the holder's final access. The caller must have
+     * acquired, retained or received this right and must return it exactly once.
+     */
+    public final void releaseReference() {
+        if (tryRetire()) release();
+    }
+
+    /**
+     * Runs the action synchronously if a right can be acquired. Returns the right
+     * even if the action throws. The action may transfer an additional right it owns.
+     *
+     * @param <T> tracked object type
+     * @param item object to inspect
+     * @param expectedId checkout to acquire
+     * @param action work to perform while the right is held
+     * @return true if the action ran to completion, false if acquisition failed
+     * @throws NullPointerException if any argument is null
+     */
+    public static <T extends RefTracker> boolean tryUse(T item, String expectedId, Consumer<? super T> action) {
+        Objects.requireNonNull(action, "action");
+        if (!item.acquireReference(expectedId)) return false;
+        try {
+            action.accept(item);
+        } catch (Throwable failure) {
+            dropAfterFailure(item, failure);
+            throw failure;
+        }
+        item.releaseReference();
+        return true;
+    }
+
+    private static void dropAfterFailure(RefTracker item, Throwable failure) {
+        try {
+            item.releaseReference();
+        } catch (Throwable cleanupFailure) {
+            if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+        }
+    }
+
+    /**
+     * Acquires a right and wraps it for try-with-resources. A successful call creates
+     * a handle. Use and close it on the acquiring thread.
+     *
+     * @param <T> tracked object type
+     * @param item object to borrow
+     * @param expectedId checkout to acquire
+     * @return an open handle, or null if acquisition failed
+     * @throws NullPointerException if the object or id is null
+     */
+    public static <T extends RefTracker> Borrow<T> tryBorrow(T item, String expectedId) {
+        if (!item.acquireReference(expectedId)) return null;
+        try {
+            return new Borrow<>(item);
+        } catch (Error failure) {
+            dropAfterFailure(item, failure);
+            throw failure;
+        }
+    }
+
+    /**
+     * An owned right scoped to the acquiring thread.
+     *
+     * @param <T> tracked object type
+     */
+    public static final class Borrow<T extends RefTracker> implements AutoCloseable {
+        private volatile Thread owner;
+        private T item;
+
+        private Borrow(T item) {
+            this.item = item;
+            owner = Thread.currentThread();
+        }
+
+        /**
+         * Returns the object while this handle is open on the acquiring thread.
+         * @return the borrowed object
+         * @throws IllegalStateException if the handle is closed or used on a different thread
+         */
+        public T get() {
+            if (owner != Thread.currentThread()) throw new IllegalStateException("Use an open borrow on its owning thread");
+            return item;
+        }
+
+        /**
+         * Returns the right once. Closing an already closed handle has no effect.
+         * @throws IllegalStateException if an open handle is closed on a different thread
+         */
+        @Override public void close() {
+            Thread thread = owner;
+            if (thread == null) return;
+            if (thread != Thread.currentThread()) throw new IllegalStateException("Close an open borrow on its owning thread");
+            T held = item;
+            item = null;
+            owner = null;
+            held.releaseReference();
+        }
+    }
+
+    // End this frame before invoking a possibly reentrant application callback.
+    private boolean tryRetire() {
+        Cell cell = current;
+        // We keep our own right until this CAS, so the checkout cannot change.
+        long observed = cell.rights;
+        boolean last = observed == RIGHT;
+        if (Cell.RIGHTS.compareAndSet(cell, observed, last ? CLOSED : observed - RIGHT)) {
+            if (!last) return false;
+        } else {
+            // Only a weak acquisition can revive zero after our decrement. It
+            // forces detachment before a different checkout can reuse this cell.
+            long previous = (long) Cell.RIGHTS.getAndAdd(cell, -RIGHT);
+            if (previous != RIGHT || !Cell.RIGHTS.compareAndSet(cell, 0L, CLOSED)) return false;
+        }
+        id = null;
+        if (cell.pins != 0) {
+            Cell successor = cell.standby;
+            // Retiring this identity permanently lets Java collect a detached
+            // cell as soon as readers finish, without retaining its descendants.
+            cell.standby = null;
+            current = successor;
+        } else {
+            // In-flight operations that pin later must validate the checkout again.
+            Cell.RIGHTS.setVolatile(cell, RIGHT);
+        }
+        return true;
+    }
+}

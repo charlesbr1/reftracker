@@ -1,0 +1,94 @@
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:<workspace>/work/comparaison/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: <workspace>/work/preuve-composee/jdk/jdk-27.0.1.1.jdk/Contents/Home/bin/java
+# VM options: -Xms128m -Xmx128m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 4 iterations, 350 ms each
+# Measurement: 5 iterations, 350 ms each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Throughput, ops/time
+# Benchmark: bench.Partage.dispatch
+# Parameters: (mode = AVEC_WORKER, size = 4096)
+
+# Run progress: 0,00% complete, ETA 00:00:03
+# Fork: 1 of 1
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:<workspace>/work/comparaison/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 370311,267 ops/s
+# Warmup Iteration   2: 435097,056 ops/s
+# Warmup Iteration   3: 451563,857 ops/s
+# Warmup Iteration   4: 426259,764 ops/s
+Iteration   1: 439984,356 ops/s
+                 gc.alloc.rate:      0,017 MB/sec
+                 gc.alloc.rate.norm: 0,041 B/op
+                 gc.count:           ≈ 0 counts
+
+Iteration   2: 460548,753 ops/s
+                 gc.alloc.rate:      0,017 MB/sec
+                 gc.alloc.rate.norm: 0,039 B/op
+                 gc.count:           ≈ 0 counts
+
+Iteration   3: 392345,853 ops/s
+                 gc.alloc.rate:      0,017 MB/sec
+                 gc.alloc.rate.norm: 0,046 B/op
+                 gc.count:           ≈ 0 counts
+
+Iteration   4: 461256,174 ops/s
+                 gc.alloc.rate:      0,017 MB/sec
+                 gc.alloc.rate.norm: 0,039 B/op
+                 gc.count:           ≈ 0 counts
+
+Iteration   5: 454955,774 ops/s
+                 gc.alloc.rate:      0,018 MB/sec
+                 gc.alloc.rate.norm: 0,041 B/op
+                 gc.count:           ≈ 0 counts
+
+
+
+Result "bench.Partage.dispatch":
+  441818,182 ±(99.9%) 111471,660 ops/s [Average]
+  (min, avg, max) = (392345,853, 441818,182, 461256,174), stdev = 28948,836
+  CI (99.9%): [330346,522, 553289,842] (assumes normal distribution)
+
+Secondary result "bench.Partage.dispatch:gc.alloc.rate":
+  0,017 ±(99.9%) 0,001 MB/sec [Average]
+  (min, avg, max) = (0,017, 0,017, 0,018), stdev = 0,001
+  CI (99.9%): [0,016, 0,018] (assumes normal distribution)
+
+Secondary result "bench.Partage.dispatch:gc.alloc.rate.norm":
+  0,041 ±(99.9%) 0,011 B/op [Average]
+  (min, avg, max) = (0,039, 0,041, 0,046), stdev = 0,003
+  CI (99.9%): [0,030, 0,052] (assumes normal distribution)
+
+Secondary result "bench.Partage.dispatch:gc.count":
+  ≈ 0 counts
+
+
+# Run complete. Total time: 00:00:03
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                                 (mode)  (size)   Mode  Cnt       Score        Error   Units
+Partage.dispatch                     AVEC_WORKER    4096  thrpt    5  441818,182 ± 111471,660   ops/s
+Partage.dispatch:gc.alloc.rate       AVEC_WORKER    4096  thrpt    5       0,017 ±      0,001  MB/sec
+Partage.dispatch:gc.alloc.rate.norm  AVEC_WORKER    4096  thrpt    5       0,041 ±      0,011    B/op
+Partage.dispatch:gc.count            AVEC_WORKER    4096  thrpt    5         ≈ 0               counts
+
+Benchmark result is saved to <workspace>/work/sans-worker/bench/mesures/raw/4-4096-AVEC_WORKER.json

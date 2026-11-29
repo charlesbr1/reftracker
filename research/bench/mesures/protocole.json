@@ -1,0 +1,44 @@
+{
+  "sources": {
+    "SANS_WORKER": "0cfa8fba5b9408aa73339b29c45b697cee077cd05937b27ecc608b5ff3e8ace7",
+    "AVEC_WORKER": "24556ddb77271a89d2ac82e9617be9ea818f7223e7bf9df352304c9fe8b8ffed",
+    "MAIL_2017": "5a1ef7c09abfdf14ef442d3da1de65e18a76d338144a61096fa28ce85e2abcef"
+  },
+  "harness": "8e55e0be9289958e28c8738a6fbffc0a858b68aec83751eb2fe6591ce409aa51",
+  "harness_file": "bench/Partage.java",
+  "reference": "SANS_WORKER",
+  "ticketed": null,
+  "netty_modes": {
+    "SANS_WORKER": "SANS_WORKER",
+    "AVEC_WORKER": "AVEC_WORKER",
+    "MAIL_2017": "MAIL_2017",
+    "NETTY": "NETTY",
+    "NEUF_GC": "NEUF_GC",
+    "BARRIERE": "BARRIERE"
+  },
+  "modes": [
+    "SANS_WORKER",
+    "AVEC_WORKER",
+    "MAIL_2017",
+    "NETTY",
+    "NEUF_GC",
+    "BARRIERE"
+  ],
+  "stocks": [
+    "64",
+    "4096"
+  ],
+  "rounds": 6,
+  "iterations": 5,
+  "warmups": 4,
+  "period_ms": 350,
+  "seed": 563641,
+  "jdk": "java 27.0.1.1 2026-11-17\nJava(TM) SE Runtime Environment (build 27.0.1.1+4-22)\nJava HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing)",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "collector": "G1",
+  "heap": "128 MiB",
+  "sizes_bytes": [
+    64,
+    4096
+  ]
+}

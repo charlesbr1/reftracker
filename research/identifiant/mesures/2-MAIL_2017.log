@@ -1,0 +1,58 @@
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:<workspace>/work/comparaison/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: <workspace>/work/preuve-composee/jdk/jdk-27.0.1.1.jdk/Contents/Home/bin/java
+# VM options: -Xms128m -Xmx128m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 4 iterations, 350 ms each
+# Measurement: 5 iterations, 350 ms each
+# Timeout: 10 min per iteration
+# Threads: 3 threads, will synchronize iterations
+# Benchmark mode: Throughput, ops/time
+# Benchmark: bench.ParId.acquireReadRelease
+# Parameters: (mode = MAIL_2017)
+
+# Run progress: 0,00% complete, ETA 00:00:03
+# Fork: 1 of 1
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:<workspace>/work/comparaison/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 13810900,129 ops/s
+# Warmup Iteration   2: 14855284,769 ops/s
+# Warmup Iteration   3: 15205502,528 ops/s
+# Warmup Iteration   4: 15361241,879 ops/s
+Iteration   1: 15584480,022 ops/s
+Iteration   2: 15815215,975 ops/s
+Iteration   3: 14881838,813 ops/s
+Iteration   4: 14916020,351 ops/s
+Iteration   5: 14339945,154 ops/s
+
+
+Result "bench.ParId.acquireReadRelease":
+  15107500,063 ±(99.9%) 2282217,008 ops/s [Average]
+  (min, avg, max) = (14339945,154, 15107500,063, 15815215,975), stdev = 592684,510
+  CI (99.9%): [12825283,055, 17389717,072] (assumes normal distribution)
+
+
+# Run complete. Total time: 00:00:03
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                    (mode)   Mode  Cnt         Score         Error  Units
+ParId.acquireReadRelease  MAIL_2017  thrpt    5  15107500,063 ± 2282217,008  ops/s
+
+Benchmark result is saved to <workspace>/work/sans-worker/identifiant/mesures/2-MAIL_2017.json

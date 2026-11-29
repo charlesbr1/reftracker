@@ -1,0 +1,21 @@
+Reutilisation.lean prouve deux propriétés utilisées quand le dernier retour doit
+réarmer la cellule ou la remplacer par son successeur. Une acquisition qui a pu
+obtenir un pin a déjà rencontré une cellule de secours publiée. Une acquisition
+qui a validé l'ancien id et qui peut encore ajouter un droit ne peut traverser le
+réarmement en place. Le modèle ordonne les événements volatils et suppose que le
+mot de pins est la projection fidèle de leurs intervalles de vie, que l'id est
+stable pendant son emprunt et que les id réutilisés ne peuvent pas être confondus
+par une ancienne requête. Les preuves du mot physique, de l'admission et de la
+réactivation sont dans ../validation.
+
+Detach.lean vérifie qu'un successeur publié est une cellule fraîche, qu'une
+cellule déjà détachée ne redevient pas courante et que des cellules abandonnées
+ne restent pas reliées en chaîne. Une sonde retardée peut encore installer une
+cellule de secours sur un parent détaché, mais cette cellule reste une feuille.
+
+LEAN=/chemin/vers/lean sh verifier.sh
+
+Le raisonnement d'ordre utilise une projection des accès volatils de cette
+classe dans l'ordre de synchronisation du JMM. L'association entre le code Java
+et les événements modélisés reste une étape de raisonnement manuel.
+https://docs.oracle.com/javase/specs/jls/se27/html/jls-17.html#jls-17.4.4

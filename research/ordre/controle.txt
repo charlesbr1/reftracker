@@ -1,0 +1,7 @@
+Lean (version 4.8.0, aarch64-apple-darwin, commit df668f00e6c0, Release)
+'RefTracker.Reuse.detached_has_successor' depends on axioms: [propext]
+'RefTracker.Reuse.weak_before_in_place_rearm' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RefTracker.Detach.exposure_monotone' depends on axioms: [propext]
+'RefTracker.Detach.move_always_fresh' depends on axioms: [propext, Quot.sound]
+'RefTracker.Detach.invariant' depends on axioms: [propext, Quot.sound]
+'RefTracker.Detach.no_successor_chain' depends on axioms: [propext, Quot.sound]

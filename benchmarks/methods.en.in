@@ -1,0 +1,97 @@
+# Measurements
+
+English · [Français](benchmarks.fr.md) · [API and examples](../README.md)
+
+## Machine and protocol
+
+| | Configuration |
+|---|---|
+| Computer | MacBook Air (Mac14,2), Apple M2 arm64, 8 physical CPU cores (4 performance, 4 efficiency), 16 GiB unified memory |
+| Runtime | macOS 27.0.1 (26A434), Oracle HotSpot 27.0.1.1+4-22, G1, `-Xms128m -Xmx128m` |
+| Libraries | Disruptor 4.0.0, Netty 4.2.21.Final, Jetty IO 12.0.41, Apache Commons Pool 2.13.1, JMH 1.37 |
+| Throughput | 4 independent JVMs per payload and mode, 192 JVMs in total. Each fork uses 4 warmups and 5 measurements of 350 ms. One producer and three platform reader threads. Busy-spin wait, single producer, batches of 16. |
+| Memory | 3 independent JVMs per payload and mode, 192 JVMs in total. Each process reports before checkout, with all frames checked out, and after all returns. |
+
+The sweeps ran sequentially on one laptop, with normal OS scheduling and no core pinning. At a given size, each pair of throughput rounds reverses the order of the modes. We report the median of fork means. Four forks reveal some run-to-run variation. They cannot establish a universal difference of a few percent. The CSV and JMH files retain all forks, including slow ones. These are throughput and footprint experiments. Application tail latency needs its own measurement.
+
+## Throughput
+
+A single-producer Disruptor ring publishes sixteen references together. Three independent handlers each scan all bytes of every frame, in sequence. The producer waits for all three handlers before the next batch. Each fork checks the final sequence and an independent checksum for each reader. The role of the ring is the same across all six modes.
+
+| Mode | Work inside the ring |
+|---|---|
+| Disruptor | Each slot owns its preallocated frame. Consumer sequences govern reuse. |
+| RefTracker | The producer adds two rights in one operation. All three readers return a right individually. No weak probe runs in this measurement. |
+| synchronized | Same ownership transfers with one monitor per object. Payload processing runs outside the monitor. |
+| Netty | Real `AbstractReferenceCounted.retain(2)`, three `release()` calls and a final callback that rearms the counter. |
+| Jetty | Acquire a heap `RetainableByteBuffer` from an `ArrayByteBufferPool` on every publication, retain twice, read the backing bytes and release three times. This includes stock checkout and return. Netty and RefTracker reuse the frame attached to the slot in this experiment. |
+| GC | Allocate a fresh frame and a fresh `byte[]` per publication. The producer publishes that exact frame to all readers, with no reference counter. The previous frame becomes collectible after replacement. |
+
+This fixed fan-out can rely on the ring alone. Adding a reference count times the cost of obtaining independent ownership, even though this particular workload never lets a frame escape the ring. In an application where a handler advances its sequence and passes work elsewhere, the producer must supply separately leased frames from a stock before reusing them. Ring-slot reuse by itself only protects handlers that participate in gating.
+
+**Million completed messages per second**, higher is better. Each number includes all three readers. The reciprocal is amortized throughput per message, not an individual task's latency.
+
+{{SPEED}}
+
+![Throughput](charts/throughput-en.svg)
+
+**RefTracker on the ring versus the native ring.** For each payload we compare runs from the same round. A negative value means lower throughput with RefTracker. The range is the smallest and largest observed difference.
+
+{{PAIRED}}
+
+**Bytes allocated per message**, from the JMH GC profiler. Small fractions include harness allocations amortized over a run. Fresh messages include array and object headers. At 64 B, 104 B per message and ten million messages per second would imply about 992 MiB/s of allocation.
+
+{{ALLOC}}
+
+[All throughput forks](../benchmarks/results-ring/forks.csv) · [Raw JMH output](../benchmarks/results-ring) · [Harness](../benchmarks/RingFanout.java)
+
+## Memory
+
+The payload sizes are usable bytes, exclusive of headers. The experiment keeps 16,384 frames through 4 KiB. At 16, 32 and 64 KiB, it uses 4,096, 2,048 and 1,024 respectively. This keeps at most **64 MiB of live payload** inside the same 128 MiB heap. All modes use the same population at each size.
+
+The memory fixture has no transport or live worker threads. It warms the selected implementation, discards that warm-up stock, then reports a baseline. The parent records the process RSS using `ps` at each checkpoint. Three explicit collections precede each reading. For each JVM we subtract its warmed baseline from its own occupied heap, then take the median across three JVMs. RSS below is absolute. It also includes runtime, code, stacks and resident heap pages retained by the JVM. JVM accounting and region layout introduce noise, especially for tiny differences. Throughput and footprint come from separate campaigns.
+
+RefTracker, the monitor counter and Netty return frames to the same bounded `ArrayBlockingQueue`. The RefTracker + id row makes one successful checked acquisition per frame, then returns that extra right. Its spare cells remain available for later probes. Jetty uses its actual on-heap buffer stock with an exact capacity bucket. Commons Pool uses `GenericObjectPool` with matching maximum total and idle capacity, exclusive loans, JMX disabled. Disruptor counts the preallocated ring and three gating sequences. The GC mode retains neither a stock nor frames after release. Idle counts are checked. These figures include the objects each implementation needs to deliver its own contract.
+
+### Additional live heap with all frames checked out (MiB)
+
+{{ACTIVE_HEAP}}
+
+### Additional live heap after all returns (MiB)
+
+{{IDLE_HEAP}}
+
+![Idle heap footprint](charts/memory-en.svg)
+
+For 16,384 frames of 64 B, the returned payload alone is 1 MiB. RefTracker keeps about 2.21 MiB including its frames and stock. Warming the checked-id path raises this to 2.71 MiB, about 32 extra bytes per frame on this JVM. A plain monitor keeps about 1.71 MiB. Fresh GC-managed frames return close to baseline. A pool trades retained capacity between bursts for avoiding repeated allocations.
+
+### Whole-process RSS with all frames checked out (MiB)
+
+{{ACTIVE_RSS}}
+
+### Whole-process RSS after all returns (MiB)
+
+{{IDLE_RSS}}
+
+With 16,384 fresh 4 KiB frames, the GC process retained about 143 MiB of RSS after all returns even though its live heap was back near baseline. Returning memory to the allocator and returning resident pages to the operating system happen on different schedules.
+
+![Whole-process resident memory](charts/rss-en.svg)
+
+[All memory samples](../benchmarks/results-memory/forks.csv) · [Memory fixture](../benchmarks/HeapFootprint.java)
+
+## A second transport and the 2017 implementation
+
+An earlier harness uses its own 16-frame stock and publication channel with the same one-producer, three-reader workload. Across six JVMs per cell, the released RefTracker implementation reached 6.65 M messages/s at 64 B and 0.406 M/s at 4 KiB. Netty direct reached 7.67 and 0.434. Fresh GC-managed frames reached 11.65 and 0.434. The 2017 implementation failed all twelve concurrent runs due to a missing return to stock. Serializing its returns externally yielded valid cycles at 5.37 and 0.396 M/s. This evidence uses different transport and synchronization from the new ring experiment. Compare variants within a campaign. [Protocol](../research/bench/Protocole.txt) · [Forks](../research/bench/mesures/forks.csv) · [Original failure replay](../research/original-jdi/rejouer.py)
+
+## Reproduce
+
+Set `JAVA_HOME` to a full JDK. The drivers fetch and verify the pinned Maven artifacts. Use a new output directory for each run. The RSS observer requires macOS or Linux.
+
+```sh
+python3 benchmarks/ring.py --out build/my-ring
+python3 benchmarks/memory.py --out build/my-memory
+python3 research/bench/mesurer.py --deps build/deps --resultdir build/my-direct
+python3 research/identifiant/mesurer-id.py --deps build/deps --out build/my-ids
+```
+
+To regenerate the published SVGs and tables from the committed results, install Matplotlib 3.11.2 in a Python virtual environment and run `python benchmarks/report.py`. [Validation of correctness](verification.md)

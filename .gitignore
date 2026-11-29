@@ -1,0 +1,6 @@
+target/
+build/
+__pycache__/
+*.class
+.DS_Store
+deps/

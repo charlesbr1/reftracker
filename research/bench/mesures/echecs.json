@@ -1,0 +1,74 @@
+[
+  {
+    "round": 1,
+    "size": "4096",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 1,
+    "size": "64",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 2,
+    "size": "64",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 2,
+    "size": "4096",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 3,
+    "size": "64",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 3,
+    "size": "4096",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 4,
+    "size": "64",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 4,
+    "size": "4096",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 5,
+    "size": "64",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 5,
+    "size": "4096",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 6,
+    "size": "64",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  },
+  {
+    "round": 6,
+    "size": "4096",
+    "mode": "MAIL_2017",
+    "reason": "Stock exhausted"
+  }
+]

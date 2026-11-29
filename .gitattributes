@@ -1,0 +1,5 @@
+* text=auto eol=lf
+# Historical sources are checksum-verified in their original byte representation.
+research/bench/mail/RefTracker.java -text
+research/bench/mesures/sources/MAIL_2017/RefTracker.java -text
+research/bench/mesures-serie/sources/MAIL_2017/RefTracker.java -text

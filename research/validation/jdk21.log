@@ -1,0 +1,39 @@
+Handoff, two readers, final return, and checked lookup passed.
+java 21.0.1 2023-10-17 LTS
+Java(TM) SE Runtime Environment (build 21.0.1+12-LTS-29)
+Java HotSpot(TM) 64-Bit Server VM (build 21.0.1+12-LTS-29, mixed mode, sharing)
+3efba6fa5a2997c5a15bca5548fb652f42a6509770e61820be323b0cb8af0875  ../../src/main/java/reftracker/RefTracker.java
+OK 80000 valid id acquisitions from four virtual and four platform threads; no spurious refusal
+OK bounded admission through the real watermark, three unregistered owners, visible writes, one final recycle, rejection and reentry
+RefTracker public final boolean acquireReference(java.lang.String); — at most 77 bytecode instructions locally, 4 RMW
+RefTracker public final boolean retainOwnedReferences(int); — at most 26 bytecode instructions locally, 1 RMW
+RefTracker public final boolean retainOwnedReference(); — at most 4 bytecode instructions locally, 0 RMW
+RefTracker public final void releaseReference(); — at most 6 bytecode instructions locally, 0 RMW
+RefTracker private boolean tryRetire(); — at most 58 bytecode instructions locally, 3 RMW
+OK strong-path methods have acyclic bytecode and no allocation on normal returns; callback excluded
+OK production file compiles to the three expected classes
+OK snapshot invalidated by a third right
+OK one right at the fallback subtraction
+OK revived A closed once, detached permanently; B uses another physical cell
+OK snapshot invalidated by a third right
+OK one right at the fallback subtraction
+OK B held at a real open zero while A still owes its old CAS
+OK stale A CAS left both B and its open zero intact
+OK fresh C closes exactly once
+OK snapshot invalidated by a third right
+OK one right at the fallback subtraction
+OK A suspended at unmarked zero, with no pin held
+OK weak 0->1 holder suspended before marking; another acquire/drop cannot close A
+OK old zero CAS failed before the weak holder could mark
+OK fresh C closes exactly once
+Reprise des threads suspendus.
+avant-protection : trois appels retardés, 100 recyclages, droits intacts.
+Reprise des threads suspendus.
+apres-pin : trois appels retardés, 100 recyclages, droits intacts.
+Reprise des threads suspendus.
+apres-validation : trois appels retardés, 100 recyclages, droits intacts.
+OK two admitted FAA calls commit across watermark; exact final raw word 12884901884
+OK pin count gate on marked/unmarked cells, highest legal pin entrants and two overlapping accepted/rejected attempts
+OK stale probe pins between empty snapshot and in-place reset; rejects after next publication on same cell
+OK OOME preparing standby occurs before admission; root recycles under saturated heap, then is reusable
+messages=50000 releases=150000 producer_B=0 reader_B=[0,0,0] total_B=0

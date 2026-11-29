@@ -1,0 +1,107 @@
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:<workspace>/work/comparaison/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: <workspace>/work/preuve-composee/jdk/jdk-27.0.1.1.jdk/Contents/Home/bin/java
+# VM options: -Xms128m -Xmx128m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 4 iterations, 350 ms each
+# Measurement: 5 iterations, 350 ms each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Throughput, ops/time
+# Benchmark: bench.Partage.dispatch
+# Parameters: (mode = NEUF_GC, size = 4096)
+
+# Run progress: 0,00% complete, ETA 00:00:03
+# Fork: 1 of 1
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:<workspace>/work/comparaison/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 312446,876 ops/s
+# Warmup Iteration   2: 402572,010 ops/s
+# Warmup Iteration   3: 458530,662 ops/s
+# Warmup Iteration   4: 462031,220 ops/s
+Iteration   1: 428949,131 ops/s
+                 gc.alloc.rate:      1690,972 MB/sec
+                 gc.alloc.rate.norm: 4136,042 B/op
+                 gc.count:           8,000 counts
+                 gc.time:            2,000 ms
+
+Iteration   2: 474090,316 ops/s
+                 gc.alloc.rate:      1869,159 MB/sec
+                 gc.alloc.rate.norm: 4136,038 B/op
+                 gc.count:           9,000 counts
+                 gc.time:            2,000 ms
+
+Iteration   3: 469813,408 ops/s
+                 gc.alloc.rate:      1852,352 MB/sec
+                 gc.alloc.rate.norm: 4136,038 B/op
+                 gc.count:           9,000 counts
+                 gc.time:            2,000 ms
+
+Iteration   4: 468907,770 ops/s
+                 gc.alloc.rate:      1848,410 MB/sec
+                 gc.alloc.rate.norm: 4136,039 B/op
+                 gc.count:           9,000 counts
+                 gc.time:            2,000 ms
+
+Iteration   5: 456015,219 ops/s
+                 gc.alloc.rate:      1771,985 MB/sec
+                 gc.alloc.rate.norm: 4136,040 B/op
+                 gc.count:           8,000 counts
+                 gc.time:            2,000 ms
+
+
+
+Result "bench.Partage.dispatch":
+  459555,169 ±(99.9%) 70825,525 ops/s [Average]
+  (min, avg, max) = (428949,131, 459555,169, 474090,316), stdev = 18393,164
+  CI (99.9%): [388729,644, 530380,693] (assumes normal distribution)
+
+Secondary result "bench.Partage.dispatch:gc.alloc.rate":
+  1806,575 ±(99.9%) 287,660 MB/sec [Average]
+  (min, avg, max) = (1690,972, 1806,575, 1869,159), stdev = 74,704
+  CI (99.9%): [1518,916, 2094,235] (assumes normal distribution)
+
+Secondary result "bench.Partage.dispatch:gc.alloc.rate.norm":
+  4136,039 ±(99.9%) 0,007 B/op [Average]
+  (min, avg, max) = (4136,038, 4136,039, 4136,042), stdev = 0,002
+  CI (99.9%): [4136,033, 4136,046] (assumes normal distribution)
+
+Secondary result "bench.Partage.dispatch:gc.count":
+  43,000 ±(99.9%) 0,001 counts [Sum]
+  (min, avg, max) = (8,000, 8,600, 9,000), stdev = 0,548
+  CI (99.9%): [43,000, 43,000] (assumes normal distribution)
+
+Secondary result "bench.Partage.dispatch:gc.time":
+  10,000 ±(99.9%) 0,001 ms [Sum]
+  (min, avg, max) = (2,000, 2,000, 2,000), stdev = 0,001
+  CI (99.9%): [10,000, 10,000] (assumes normal distribution)
+
+
+# Run complete. Total time: 00:00:03
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                             (mode)  (size)   Mode  Cnt       Score       Error   Units
+Partage.dispatch                     NEUF_GC    4096  thrpt    5  459555,169 ± 70825,525   ops/s
+Partage.dispatch:gc.alloc.rate       NEUF_GC    4096  thrpt    5    1806,575 ±   287,660  MB/sec
+Partage.dispatch:gc.alloc.rate.norm  NEUF_GC    4096  thrpt    5    4136,039 ±     0,007    B/op
+Partage.dispatch:gc.count            NEUF_GC    4096  thrpt    5      43,000              counts
+Partage.dispatch:gc.time             NEUF_GC    4096  thrpt    5      10,000                  ms
+
+Benchmark result is saved to <workspace>/work/sans-worker/bench/mesures/raw/1-4096-NEUF_GC.json

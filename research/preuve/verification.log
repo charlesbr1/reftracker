@@ -1,0 +1,12 @@
+Lean (version 4.8.0, aarch64-apple-darwin, commit df668f00e6c0, Release)
+'OwnedCounter.invariant' depends on axioms: [propext, Quot.sound, Classical.choice]
+'OwnedCounter.unsigned_live_word' depends on axioms: [propext, Quot.sound, Classical.choice]
+'OwnedCounter.logical_shift' depends on axioms: [propext, Quot.sound, Classical.choice]
+'OwnedCounter.physical_owned_add' depends on axioms: [propext, Quot.sound, Classical.choice]
+'OwnedCounter.physical_weak_add' depends on axioms: [propext, Quot.sound, Classical.choice]
+'OwnedCounter.physical_drop' depends on axioms: [propext, Quot.sound, Classical.choice]
+'OwnedCounter.raw_small_matches' depends on axioms: [propext, Quot.sound, Classical.choice]
+'OwnedCounter.closed_bias' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OwnedCounter.suspended_owner_keeps_checkout' depends on axioms: [propext, Quot.sound, Classical.choice]
+'OwnedCounter.sign_boundary_numbers' depends on axioms: [propext]
+'OwnedCounter.sign_boundary_reachable' depends on axioms: [propext, Classical.choice, Quot.sound]

@@ -23,6 +23,9 @@ jobs:
           echo "c1c6b8c431e0358de4ee75be3a1ced682fb6cedcef63c153adf268d267711a20  $archive" | sha256sum --check
           tar --zstd -xf "$archive" -C "$RUNNER_TEMP"
           export LEAN="$RUNNER_TEMP/lean-4.8.0-linux/bin/lean"
+          jars=("$PWD"/target/reftracker-*.jar)
+          test "${#jars[@]}" -eq 1
+          export REFTRACKER_JAR="${jars[0]}"
           sh research/bridge/verify.sh --mutations
           sh research/validation/verifier-modeles.sh
           sh research/ordre/verifier.sh

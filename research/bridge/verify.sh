@@ -7,6 +7,9 @@ build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 find "$here/../../src/main/java" -name '*.java' -exec "$JAVA_HOME/bin/javac" --release 21 -g:none -d "$build" {} +
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/lift.py" "$JAVA_HOME/bin/javap" "$build" "$build/Lifted.lean"
+if [ -n "${REFTRACKER_JAR:-}" ]; then
+    PYTHONDONTWRITEBYTECODE=1 python3 "$here/check_jar.py" "$JAVA_HOME/bin/javap" "$build" "$REFTRACKER_JAR"
+fi
 cp "$here"/*.lean "$here/../ordre/CheckoutKey.lean" "$here/../ordre/Reutilisation.lean" \
     "$here/../preuve/OwnedCounter.lean" "$here/../validation/PhysicalPins.lean" "$build/"
 cd "$build"

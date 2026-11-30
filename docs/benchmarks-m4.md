@@ -1,8 +1,10 @@
 # RefTracker benchmarks on Apple M4
 
-English · [Français](benchmarks-m4.fr.md) · [Pools and transports](benchmarks-m4-pool.md)
+English · [Français](benchmarks-m4.fr.md) · [Pool and worker comparisons](benchmarks-m4-pool.md) · [Memory guide](footprint.md) · [Project](../README.md)
 
-Variants are ranked by median within each scenario. Bold identifies RefTracker. Bars show medians and their end caps show the observed extremes.
+Each table ranks variants within the same scenario using the unrounded median of its independent JVM results. Throughput ranks higher first. Allocation, memory and pause metrics rank lower first. Bold identifies RefTracker. Observed ranges show run-to-run spread. Rankings of close results can change between rounds.
+
+[Fixed fan-out and memory methods](benchmarks.md) · [Asynchronous handoff and GC methods](async-handoff.md) · [Checkout ID methods](../research/checkout-ids/README.md) · [Full GC methods](../benchmarks/results-slow/full-gc/README.md)
 
 | Item | Configuration |
 |---|---|
@@ -10,9 +12,32 @@ Variants are ranked by median within each scenario. Bold identifies RefTracker. 
 | OS | macOS 27.0.1 |
 | JVM | java 27.0.1.1 2026-11-17 · Java(TM) SE Runtime Environment (build 27.0.1.1+4-22) · Java HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing) |
 | RefTracker | 0.9.0 |
-| SHA-256 of RefTracker.java | `44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709` |
-| Measured JVM runs | 664 |
+| SHA-256 of the measured RefTracker source | `44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709` |
+| Measured JVM runs | 1010 |
 | Manifest | [manifest.json](../benchmarks/results-m4/manifest.json) |
+
+## Results
+
+- [Fixed fan-out throughput](#fixed-fan-out-throughput)
+- [Fixed fan-out allocations](#fixed-fan-out-allocations)
+- [Live heap by pool strategy](#live-heap-by-pool-strategy)
+- [Process RSS by pool strategy](#process-rss-by-pool-strategy)
+- [Asynchronous handoff from 64 B to 1 KiB](#asynchronous-handoff-from-64-b-to-1-kib)
+- [Asynchronous handoff from 4 to 64 KiB](#asynchronous-handoff-from-4-to-64-kib)
+- [Asynchronous handoff from 128 KiB to 1 MiB](#asynchronous-handoff-from-128-kib-to-1-mib)
+- [Asynchronous handoff heap](#asynchronous-handoff-heap)
+- [Asynchronous handoff RSS](#asynchronous-handoff-rss)
+- [Checkout ID lookup](#checkout-id-lookup)
+- [Formatted text fan-out](#formatted-text-fan-out)
+- [Throughput during the JFR run](#throughput-during-the-jfr-run)
+- [Batch latency during the JFR run](#batch-latency-during-the-jfr-run)
+- [Sustained throughput over 60 seconds](#sustained-throughput-over-60-seconds)
+- [Pauses over 60 seconds](#pauses-over-60-seconds)
+- [Throughput under the Full GC workloads](#throughput-under-the-full-gc-workloads)
+- [Pause time under the Full GC workloads](#pause-time-under-the-full-gc-workloads)
+- [Same-pool control throughput](#same-pool-control-throughput)
+- [Same-pool control pauses](#same-pool-control-pauses)
+- [G1 heap-size pilot](#g1-heap-size-pilot)
 
 ## Fixed fan-out throughput
 
@@ -131,120 +156,6 @@ One producer and three readers. Every reader scans the full payload inside the D
 | 64 KiB | 6 | Fresh + GC | 65,577.418 | 65,577.392 – 65,577.425 |
 
 [forks.csv](../benchmarks/results-m4/results-ring/forks.csv)
-
-## Asynchronous handoff from 64 B to 1 KiB
-
-One producer, one relay and one delayed reader. Each batch contains a read after ring-slot reuse. Four JVMs per cell.
-
-![Asynchronous handoff from 64 B to 1 KiB](charts/m4-async-small-en.svg)
-
-| Scenario | Rank | Mode | Messages/s | Observed range | Allocated B/message |
-|---|---|---|---|---|---|
-| 64 B | 1 | Fresh + GC | 1,870,186 | 1,816,480 – 1,947,709 | 104.037 |
-| 64 B | 2 | **RefTracker** | **1,151,714** | **896,024 – 1,451,819** | **0.144** |
-| 64 B | 3 | Netty | 970,033 | 788,098 – 1,005,073 | 0.154 |
-| 64 B | 4 | Fresh copy | 900,828 | 779,588 – 968,214 | 104.080 |
-| 64 B | 5 | Pooled copy | 666,808 | 660,499 – 678,825 | 0.126 |
-| 256 B | 1 | Fresh + GC | 1,863,497 | 1,850,744 – 1,871,933 | 296.037 |
-| 256 B | 2 | **RefTracker** | **1,675,596** | **1,668,288 – 1,680,019** | **0.156** |
-| 256 B | 3 | Netty | 1,620,046 | 1,571,300 – 1,723,350 | 0.081 |
-| 256 B | 4 | Fresh copy | 1,433,500 | 1,359,732 – 1,556,241 | 296.049 |
-| 256 B | 5 | Pooled copy | 713,907 | 692,816 – 763,390 | 0.286 |
-| 512 B | 1 | Fresh + GC | 1,598,380 | 1,543,962 – 1,646,934 | 552.044 |
-| 512 B | 2 | Fresh copy | 1,583,121 | 1,527,729 – 1,611,428 | 552.044 |
-| 512 B | 3 | **RefTracker** | **1,493,493** | **1,483,377 – 1,521,585** | **0.076** |
-| 512 B | 4 | Netty | 1,471,555 | 1,401,129 – 1,531,255 | 0.088 |
-| 512 B | 5 | Pooled copy | 1,189,853 | 1,158,787 – 1,223,204 | 0.144 |
-| 1 KiB | 1 | Fresh copy | 1,274,067 | 1,212,235 – 1,275,494 | 1,064.055 |
-| 1 KiB | 2 | Fresh + GC | 1,266,361 | 1,232,710 – 1,305,341 | 1,064.055 |
-| 1 KiB | 3 | Netty | 1,239,674 | 1,196,668 – 1,245,667 | 0.075 |
-| 1 KiB | 4 | **RefTracker** | **1,239,188** | **1,174,306 – 1,244,020** | **0.064** |
-| 1 KiB | 5 | Pooled copy | 1,175,589 | 1,106,671 – 1,215,107 | 0.220 |
-
-[forks.csv](../benchmarks/results-m4/results-slow/forks.csv) · [jmh.jsonl.gz](../benchmarks/results-m4/results-slow/jmh.jsonl.gz)
-
-## Asynchronous handoff from 4 to 64 KiB
-
-One producer, one relay and one delayed reader. Each batch contains a read after ring-slot reuse. Four JVMs per cell.
-
-![Asynchronous handoff from 4 to 64 KiB](charts/m4-async-medium-en.svg)
-
-| Scenario | Rank | Mode | Messages/s | Observed range | Allocated B/message |
-|---|---|---|---|---|---|
-| 4 KiB | 1 | Fresh + GC | 586,295 | 583,413 – 586,935 | 4,136.119 |
-| 4 KiB | 2 | **RefTracker** | **574,488** | **572,008 – 575,789** | **0.146** |
-| 4 KiB | 3 | Netty | 572,976 | 568,304 – 574,802 | 0.124 |
-| 4 KiB | 4 | Pooled copy | 563,301 | 560,551 – 564,444 | 0.550 |
-| 4 KiB | 5 | Fresh copy | 562,270 | 543,962 – 566,549 | 4,136.125 |
-| 16 KiB | 1 | Netty | 181,867 | 181,799 – 181,933 | 0.380 |
-| 16 KiB | 2 | **RefTracker** | **181,548** | **181,294 – 181,829** | **0.379** |
-| 16 KiB | 3 | Fresh + GC | 178,633 | 178,179 – 179,039 | 16,424.389 |
-| 16 KiB | 4 | Pooled copy | 173,767 | 173,465 – 173,944 | 0.504 |
-| 16 KiB | 5 | Fresh copy | 172,933 | 172,825 – 177,107 | 16,424.403 |
-| 32 KiB | 1 | **RefTracker** | **95,301** | **92,439 – 95,442** | **0.735** |
-| 32 KiB | 2 | Netty | 95,293 | 94,245 – 95,446 | 0.729 |
-| 32 KiB | 3 | Fresh + GC | 93,979 | 92,332 – 94,020 | 32,808.746 |
-| 32 KiB | 4 | Pooled copy | 93,454 | 92,625 – 93,542 | 0.797 |
-| 32 KiB | 5 | Fresh copy | 92,101 | 88,797 – 92,525 | 32,808.749 |
-| 64 KiB | 1 | Netty | 48,933 | 48,336 – 48,948 | 1.431 |
-| 64 KiB | 2 | **RefTracker** | **48,886** | **48,399 – 48,917** | **1.437** |
-| 64 KiB | 3 | Pooled copy | 48,557 | 48,524 – 48,582 | 1.439 |
-| 64 KiB | 4 | Fresh + GC | 48,130 | 47,985 – 49,086 | 65,577.451 |
-| 64 KiB | 5 | Fresh copy | 48,029 | 47,931 – 48,119 | 65,577.453 |
-
-[forks.csv](../benchmarks/results-m4/results-slow/forks.csv) · [jmh.jsonl.gz](../benchmarks/results-m4/results-slow/jmh.jsonl.gz)
-
-## Asynchronous handoff from 128 KiB to 1 MiB
-
-One producer, one relay and one delayed reader. Each batch contains a read after ring-slot reuse. Four JVMs per cell.
-
-![Asynchronous handoff from 128 KiB to 1 MiB](charts/m4-async-large-en.svg)
-
-| Scenario | Rank | Mode | Messages/s | Observed range | Allocated B/message |
-|---|---|---|---|---|---|
-| 128 KiB | 1 | Netty | 24,797 | 24,674 – 24,810 | 2.795 |
-| 128 KiB | 2 | **RefTracker** | **24,790** | **24,734 – 24,800** | **2.809** |
-| 128 KiB | 3 | Pooled copy | 24,597 | 24,592 – 24,628 | 2.821 |
-| 128 KiB | 4 | Fresh copy | 24,338 | 24,014 – 24,415 | 131,114.882 |
-| 128 KiB | 5 | Fresh + GC | 24,333 | 24,293 – 24,342 | 131,114.856 |
-| 256 KiB | 1 | **RefTracker** | **12,279** | **12,246 – 12,295** | **5.619** |
-| 256 KiB | 2 | Pooled copy | 12,232 | 12,158 – 12,240 | 5.704 |
-| 256 KiB | 3 | Netty | 12,225 | 12,208 – 12,293 | 5.635 |
-| 256 KiB | 4 | Fresh copy | 12,081 | 12,053 – 12,089 | 262,189.720 |
-| 256 KiB | 5 | Fresh + GC | 12,022 | 11,848 – 12,039 | 262,189.814 |
-| 512 KiB | 1 | Netty | 6,156 | 6,151 – 6,162 | 11.384 |
-| 512 KiB | 2 | **RefTracker** | **6,139** | **6,048 – 6,155** | **11.444** |
-| 512 KiB | 3 | Pooled copy | 6,135 | 6,124 – 6,144 | 11.372 |
-| 512 KiB | 4 | Fresh copy | 5,978 | 5,963 – 5,993 | 524,339.696 |
-| 512 KiB | 5 | Fresh + GC | 5,945 | 5,936 – 5,959 | 524,339.869 |
-| 1 MiB | 1 | Netty | 3,080 | 3,075 – 3,082 | 22.697 |
-| 1 MiB | 2 | **RefTracker** | **3,080** | **3,070 – 3,084** | **22.566** |
-| 1 MiB | 3 | Pooled copy | 3,072 | 3,056 – 3,077 | 22.665 |
-| 1 MiB | 4 | Fresh copy | 2,998 | 2,995 – 3,001 | 1,048,639.446 |
-| 1 MiB | 5 | Fresh + GC | 2,992 | 2,982 – 2,995 | 1,048,639.130 |
-
-[forks.csv](../benchmarks/results-m4/results-slow/forks.csv) · [jmh.jsonl.gz](../benchmarks/results-m4/results-slow/jmh.jsonl.gz)
-
-## Checkout ID lookup
-
-Readers acquire and return rights on the same live checkout. The benchmark-only boxed Long is a reference implementation. Four JVMs per cell.
-
-![Checkout ID lookup](charts/m4-checkout-ids-en.svg)
-
-| Scenario | Rank | Mode | Million pairs/s | Observed range | Allocated B/pair |
-|---|---|---|---|---|---|
-| 1 reader | 1 | **RefTracker · primitive long** | **139.08** | **138.89 – 139.49** | **<0.001** |
-| 1 reader | 2 | **RefTracker · equal String** | **131.54** | **130.99 – 132.35** | **<0.001** |
-| 1 reader | 3 | **RefTracker · same String** | **131.41** | **131.01 – 132.59** | **<0.001** |
-| 1 reader | 4 | Boxed Long | 124.42 | 121.82 – 124.45 | <0.001 |
-| 1 reader | 5 | **RefTracker · formatted String** | **68.81** | **68.57 – 69.14** | **32.000** |
-| 3 readers | 1 | Boxed Long | 26.68 | 15.64 – 26.94 | 0.001 |
-| 3 readers | 2 | **RefTracker · same String** | **24.24** | **8.61 – 25.19** | **0.001** |
-| 3 readers | 3 | **RefTracker · primitive long** | **23.87** | **13.81 – 24.73** | **0.001** |
-| 3 readers | 4 | **RefTracker · equal String** | **22.73** | **21.65 – 23.48** | **0.001** |
-| 3 readers | 5 | **RefTracker · formatted String** | **17.79** | **14.21 – 21.68** | **32.002** |
-
-[public-api.csv](../benchmarks/results-m4/research/checkout-ids/public-api.csv)
 
 ## Live heap by pool strategy
 
@@ -524,6 +435,382 @@ Heap subtracts each JVM’s warmed baseline. RSS is absolute. Three JVMs per cel
 
 [forks.csv](../benchmarks/results-m4/results-memory/forks.csv)
 
+## Asynchronous handoff from 64 B to 1 KiB
+
+One producer, one relay and one delayed reader. Each batch contains a read after ring-slot reuse. Four JVMs per cell.
+
+![Asynchronous handoff from 64 B to 1 KiB](charts/m4-async-small-en.svg)
+
+| Scenario | Rank | Mode | Messages/s | Observed range | Allocated B/message |
+|---|---|---|---|---|---|
+| 64 B | 1 | Fresh + GC | 1,870,186 | 1,816,480 – 1,947,709 | 104.037 |
+| 64 B | 2 | **RefTracker** | **1,151,714** | **896,024 – 1,451,819** | **0.144** |
+| 64 B | 3 | Netty | 970,033 | 788,098 – 1,005,073 | 0.154 |
+| 64 B | 4 | Fresh copy | 900,828 | 779,588 – 968,214 | 104.080 |
+| 64 B | 5 | Pooled copy | 666,808 | 660,499 – 678,825 | 0.126 |
+| 256 B | 1 | Fresh + GC | 1,863,497 | 1,850,744 – 1,871,933 | 296.037 |
+| 256 B | 2 | **RefTracker** | **1,675,596** | **1,668,288 – 1,680,019** | **0.156** |
+| 256 B | 3 | Netty | 1,620,046 | 1,571,300 – 1,723,350 | 0.081 |
+| 256 B | 4 | Fresh copy | 1,433,500 | 1,359,732 – 1,556,241 | 296.049 |
+| 256 B | 5 | Pooled copy | 713,907 | 692,816 – 763,390 | 0.286 |
+| 512 B | 1 | Fresh + GC | 1,598,380 | 1,543,962 – 1,646,934 | 552.044 |
+| 512 B | 2 | Fresh copy | 1,583,121 | 1,527,729 – 1,611,428 | 552.044 |
+| 512 B | 3 | **RefTracker** | **1,493,493** | **1,483,377 – 1,521,585** | **0.076** |
+| 512 B | 4 | Netty | 1,471,555 | 1,401,129 – 1,531,255 | 0.088 |
+| 512 B | 5 | Pooled copy | 1,189,853 | 1,158,787 – 1,223,204 | 0.144 |
+| 1 KiB | 1 | Fresh copy | 1,274,067 | 1,212,235 – 1,275,494 | 1,064.055 |
+| 1 KiB | 2 | Fresh + GC | 1,266,361 | 1,232,710 – 1,305,341 | 1,064.055 |
+| 1 KiB | 3 | Netty | 1,239,674 | 1,196,668 – 1,245,667 | 0.075 |
+| 1 KiB | 4 | **RefTracker** | **1,239,188** | **1,174,306 – 1,244,020** | **0.064** |
+| 1 KiB | 5 | Pooled copy | 1,175,589 | 1,106,671 – 1,215,107 | 0.220 |
+
+[forks.csv](../benchmarks/results-m4/results-slow/forks.csv) · [jmh.jsonl.gz](../benchmarks/results-m4/results-slow/jmh.jsonl.gz)
+
+## Asynchronous handoff from 4 to 64 KiB
+
+One producer, one relay and one delayed reader. Each batch contains a read after ring-slot reuse. Four JVMs per cell.
+
+![Asynchronous handoff from 4 to 64 KiB](charts/m4-async-medium-en.svg)
+
+| Scenario | Rank | Mode | Messages/s | Observed range | Allocated B/message |
+|---|---|---|---|---|---|
+| 4 KiB | 1 | Fresh + GC | 586,295 | 583,413 – 586,935 | 4,136.119 |
+| 4 KiB | 2 | **RefTracker** | **574,488** | **572,008 – 575,789** | **0.146** |
+| 4 KiB | 3 | Netty | 572,976 | 568,304 – 574,802 | 0.124 |
+| 4 KiB | 4 | Pooled copy | 563,301 | 560,551 – 564,444 | 0.550 |
+| 4 KiB | 5 | Fresh copy | 562,270 | 543,962 – 566,549 | 4,136.125 |
+| 16 KiB | 1 | Netty | 181,867 | 181,799 – 181,933 | 0.380 |
+| 16 KiB | 2 | **RefTracker** | **181,548** | **181,294 – 181,829** | **0.379** |
+| 16 KiB | 3 | Fresh + GC | 178,633 | 178,179 – 179,039 | 16,424.389 |
+| 16 KiB | 4 | Pooled copy | 173,767 | 173,465 – 173,944 | 0.504 |
+| 16 KiB | 5 | Fresh copy | 172,933 | 172,825 – 177,107 | 16,424.403 |
+| 32 KiB | 1 | **RefTracker** | **95,301** | **92,439 – 95,442** | **0.735** |
+| 32 KiB | 2 | Netty | 95,293 | 94,245 – 95,446 | 0.729 |
+| 32 KiB | 3 | Fresh + GC | 93,979 | 92,332 – 94,020 | 32,808.746 |
+| 32 KiB | 4 | Pooled copy | 93,454 | 92,625 – 93,542 | 0.797 |
+| 32 KiB | 5 | Fresh copy | 92,101 | 88,797 – 92,525 | 32,808.749 |
+| 64 KiB | 1 | Netty | 48,933 | 48,336 – 48,948 | 1.431 |
+| 64 KiB | 2 | **RefTracker** | **48,886** | **48,399 – 48,917** | **1.437** |
+| 64 KiB | 3 | Pooled copy | 48,557 | 48,524 – 48,582 | 1.439 |
+| 64 KiB | 4 | Fresh + GC | 48,130 | 47,985 – 49,086 | 65,577.451 |
+| 64 KiB | 5 | Fresh copy | 48,029 | 47,931 – 48,119 | 65,577.453 |
+
+[forks.csv](../benchmarks/results-m4/results-slow/forks.csv) · [jmh.jsonl.gz](../benchmarks/results-m4/results-slow/jmh.jsonl.gz)
+
+## Asynchronous handoff from 128 KiB to 1 MiB
+
+One producer, one relay and one delayed reader. Each batch contains a read after ring-slot reuse. Four JVMs per cell.
+
+![Asynchronous handoff from 128 KiB to 1 MiB](charts/m4-async-large-en.svg)
+
+| Scenario | Rank | Mode | Messages/s | Observed range | Allocated B/message |
+|---|---|---|---|---|---|
+| 128 KiB | 1 | Netty | 24,797 | 24,674 – 24,810 | 2.795 |
+| 128 KiB | 2 | **RefTracker** | **24,790** | **24,734 – 24,800** | **2.809** |
+| 128 KiB | 3 | Pooled copy | 24,597 | 24,592 – 24,628 | 2.821 |
+| 128 KiB | 4 | Fresh copy | 24,338 | 24,014 – 24,415 | 131,114.882 |
+| 128 KiB | 5 | Fresh + GC | 24,333 | 24,293 – 24,342 | 131,114.856 |
+| 256 KiB | 1 | **RefTracker** | **12,279** | **12,246 – 12,295** | **5.619** |
+| 256 KiB | 2 | Pooled copy | 12,232 | 12,158 – 12,240 | 5.704 |
+| 256 KiB | 3 | Netty | 12,225 | 12,208 – 12,293 | 5.635 |
+| 256 KiB | 4 | Fresh copy | 12,081 | 12,053 – 12,089 | 262,189.720 |
+| 256 KiB | 5 | Fresh + GC | 12,022 | 11,848 – 12,039 | 262,189.814 |
+| 512 KiB | 1 | Netty | 6,156 | 6,151 – 6,162 | 11.384 |
+| 512 KiB | 2 | **RefTracker** | **6,139** | **6,048 – 6,155** | **11.444** |
+| 512 KiB | 3 | Pooled copy | 6,135 | 6,124 – 6,144 | 11.372 |
+| 512 KiB | 4 | Fresh copy | 5,978 | 5,963 – 5,993 | 524,339.696 |
+| 512 KiB | 5 | Fresh + GC | 5,945 | 5,936 – 5,959 | 524,339.869 |
+| 1 MiB | 1 | Netty | 3,080 | 3,075 – 3,082 | 22.697 |
+| 1 MiB | 2 | **RefTracker** | **3,080** | **3,070 – 3,084** | **22.566** |
+| 1 MiB | 3 | Pooled copy | 3,072 | 3,056 – 3,077 | 22.665 |
+| 1 MiB | 4 | Fresh copy | 2,998 | 2,995 – 3,001 | 1,048,639.446 |
+| 1 MiB | 5 | Fresh + GC | 2,992 | 2,982 – 2,995 | 1,048,639.130 |
+
+[forks.csv](../benchmarks/results-m4/results-slow/forks.csv) · [jmh.jsonl.gz](../benchmarks/results-m4/results-slow/jmh.jsonl.gz)
+
+## Asynchronous handoff heap
+
+Absolute occupied heap and process RSS with 16 held tasks and after completion. Three JVMs per cell.
+
+![Asynchronous handoff heap](charts/m4-async-heap-en.svg)
+
+| Scenario | Rank | Mode | Heap MiB | Observed range |
+|---|---|---|---|---|
+| 64 B · 16 held tasks | 1 | Fresh + GC | 1.679 | 1.679 |
+| 64 B · 16 held tasks | 2 | Fresh copy | 1.679 | 1.679 |
+| 64 B · 16 held tasks | 3 | Pooled copy | 1.681 | 1.681 |
+| 64 B · 16 held tasks | 4 | **RefTracker** | **1.687** | **1.687** |
+| 64 B · 16 held tasks | 5 | Netty | 2.052 | 2.052 |
+| 64 B · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 64 B · After return | 2 | Fresh copy | 1.717 | 1.716 – 1.717 |
+| 64 B · After return | 3 | Pooled copy | 1.720 | 1.720 |
+| 64 B · After return | 4 | **RefTracker** | **1.725** | **1.725** |
+| 64 B · After return | 5 | Netty | 2.064 | 2.064 |
+| 256 B · 16 held tasks | 1 | Fresh + GC | 1.682 | 1.682 |
+| 256 B · 16 held tasks | 2 | Fresh copy | 1.683 | 1.683 |
+| 256 B · 16 held tasks | 3 | Pooled copy | 1.684 | 1.684 |
+| 256 B · 16 held tasks | 4 | **RefTracker** | **1.690** | **1.690** |
+| 256 B · 16 held tasks | 5 | Netty | 2.055 | 2.055 |
+| 256 B · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 256 B · After return | 2 | Fresh copy | 1.717 | 1.717 |
+| 256 B · After return | 3 | Pooled copy | 1.723 | 1.723 |
+| 256 B · After return | 4 | **RefTracker** | **1.728** | **1.728** |
+| 256 B · After return | 5 | Netty | 2.067 | 2.067 |
+| 512 B · 16 held tasks | 1 | Fresh + GC | 1.686 | 1.686 |
+| 512 B · 16 held tasks | 2 | Fresh copy | 1.688 | 1.688 |
+| 512 B · 16 held tasks | 3 | Pooled copy | 1.689 | 1.689 |
+| 512 B · 16 held tasks | 4 | **RefTracker** | **1.694** | **1.693 – 1.694** |
+| 512 B · 16 held tasks | 5 | Netty | 2.059 | 2.059 |
+| 512 B · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 512 B · After return | 2 | Fresh copy | 1.718 | 1.718 |
+| 512 B · After return | 3 | Pooled copy | 1.728 | 1.728 |
+| 512 B · After return | 4 | **RefTracker** | **1.732** | **1.732** |
+| 512 B · After return | 5 | Netty | 2.071 | 2.071 |
+| 1 KiB · 16 held tasks | 1 | Fresh + GC | 1.693 | 1.693 |
+| 1 KiB · 16 held tasks | 2 | Fresh copy | 1.698 | 1.697 – 1.698 |
+| 1 KiB · 16 held tasks | 3 | Pooled copy | 1.699 | 1.699 |
+| 1 KiB · 16 held tasks | 4 | **RefTracker** | **1.701** | **1.701** |
+| 1 KiB · 16 held tasks | 5 | Netty | 2.067 | 2.066 – 2.067 |
+| 1 KiB · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 1 KiB · After return | 2 | Fresh copy | 1.720 | 1.720 |
+| 1 KiB · After return | 3 | Pooled copy | 1.738 | 1.738 |
+| 1 KiB · After return | 4 | **RefTracker** | **1.739** | **1.739** |
+| 1 KiB · After return | 5 | Netty | 2.079 | 2.078 – 2.079 |
+| 4 KiB · 16 held tasks | 1 | Fresh + GC | 1.740 | 1.740 |
+| 4 KiB · 16 held tasks | 2 | **RefTracker** | **1.748** | **1.748** |
+| 4 KiB · 16 held tasks | 3 | Fresh copy | 1.756 | 1.756 |
+| 4 KiB · 16 held tasks | 4 | Pooled copy | 1.757 | 1.757 |
+| 4 KiB · 16 held tasks | 5 | Netty | 2.113 | 2.113 |
+| 4 KiB · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 4 KiB · After return | 2 | Fresh copy | 1.732 | 1.732 |
+| 4 KiB · After return | 3 | **RefTracker** | **1.786** | **1.786 – 1.787** |
+| 4 KiB · After return | 4 | Pooled copy | 1.796 | 1.796 |
+| 4 KiB · After return | 5 | Netty | 2.126 | 2.125 – 2.126 |
+| 16 KiB · 16 held tasks | 1 | Fresh + GC | 1.928 | 1.928 |
+| 16 KiB · 16 held tasks | 2 | **RefTracker** | **1.935** | **1.935 – 1.936** |
+| 16 KiB · 16 held tasks | 3 | Fresh copy | 1.990 | 1.990 – 1.991 |
+| 16 KiB · 16 held tasks | 4 | Pooled copy | 1.992 | 1.992 |
+| 16 KiB · 16 held tasks | 5 | Netty | 2.301 | 2.301 |
+| 16 KiB · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 16 KiB · After return | 2 | Fresh copy | 1.779 | 1.779 |
+| 16 KiB · After return | 3 | **RefTracker** | **1.974** | **1.974** |
+| 16 KiB · After return | 4 | Pooled copy | 2.030 | 2.030 – 2.031 |
+| 16 KiB · After return | 5 | Netty | 2.313 | 2.313 |
+| 32 KiB · 16 held tasks | 1 | Fresh + GC | 2.178 | 2.178 |
+| 32 KiB · 16 held tasks | 2 | **RefTracker** | **2.186** | **2.185 – 2.186** |
+| 32 KiB · 16 held tasks | 3 | Fresh copy | 2.303 | 2.303 |
+| 32 KiB · 16 held tasks | 4 | Pooled copy | 2.304 | 2.304 |
+| 32 KiB · 16 held tasks | 5 | Netty | 2.551 | 2.551 |
+| 32 KiB · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 32 KiB · After return | 2 | Fresh copy | 1.841 | 1.841 |
+| 32 KiB · After return | 3 | **RefTracker** | **2.224** | **2.224** |
+| 32 KiB · After return | 4 | Pooled copy | 2.343 | 2.343 |
+| 32 KiB · After return | 5 | Netty | 2.563 | 2.563 |
+| 64 KiB · 16 held tasks | 1 | Fresh + GC | 2.678 | 2.678 |
+| 64 KiB · 16 held tasks | 2 | **RefTracker** | **2.685** | **2.685 – 2.686** |
+| 64 KiB · 16 held tasks | 3 | Fresh copy | 2.928 | 2.928 |
+| 64 KiB · 16 held tasks | 4 | Pooled copy | 2.929 | 2.929 |
+| 64 KiB · 16 held tasks | 5 | Netty | 3.051 | 3.051 |
+| 64 KiB · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 64 KiB · After return | 2 | Fresh copy | 1.966 | 1.966 |
+| 64 KiB · After return | 3 | **RefTracker** | **2.724** | **2.724** |
+| 64 KiB · After return | 4 | Pooled copy | 2.968 | 2.968 |
+| 64 KiB · After return | 5 | Netty | 3.063 | 3.063 |
+| 128 KiB · 16 held tasks | 1 | Fresh + GC | 3.678 | 3.678 |
+| 128 KiB · 16 held tasks | 2 | **RefTracker** | **3.686** | **3.685 – 3.686** |
+| 128 KiB · 16 held tasks | 3 | Netty | 4.051 | 4.051 |
+| 128 KiB · 16 held tasks | 4 | Fresh copy | 4.178 | 4.178 |
+| 128 KiB · 16 held tasks | 5 | Pooled copy | 4.179 | 4.179 |
+| 128 KiB · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 128 KiB · After return | 2 | Fresh copy | 2.216 | 2.216 |
+| 128 KiB · After return | 3 | **RefTracker** | **3.724** | **3.724** |
+| 128 KiB · After return | 4 | Netty | 4.063 | 4.063 |
+| 128 KiB · After return | 5 | Pooled copy | 4.218 | 4.218 |
+| 256 KiB · 16 held tasks | 1 | Fresh + GC | 5.678 | 5.678 |
+| 256 KiB · 16 held tasks | 2 | **RefTracker** | **5.685** | **5.685 – 5.686** |
+| 256 KiB · 16 held tasks | 3 | Netty | 6.051 | 6.051 |
+| 256 KiB · 16 held tasks | 4 | Fresh copy | 6.678 | 6.678 |
+| 256 KiB · 16 held tasks | 5 | Pooled copy | 6.679 | 6.679 |
+| 256 KiB · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 256 KiB · After return | 2 | Fresh copy | 2.716 | 2.716 |
+| 256 KiB · After return | 3 | **RefTracker** | **5.724** | **5.724** |
+| 256 KiB · After return | 4 | Netty | 6.063 | 6.063 |
+| 256 KiB · After return | 5 | Pooled copy | 6.718 | 6.718 |
+| 512 KiB · 16 held tasks | 1 | Fresh + GC | 17.678 | 17.678 |
+| 512 KiB · 16 held tasks | 2 | **RefTracker** | **17.685** | **17.685** |
+| 512 KiB · 16 held tasks | 3 | Netty | 18.050 | 18.050 |
+| 512 KiB · 16 held tasks | 4 | Fresh copy | 21.678 | 21.678 |
+| 512 KiB · 16 held tasks | 5 | Pooled copy | 21.679 | 21.679 |
+| 512 KiB · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 512 KiB · After return | 2 | Fresh copy | 5.716 | 5.716 |
+| 512 KiB · After return | 3 | **RefTracker** | **17.724** | **17.724** |
+| 512 KiB · After return | 4 | Netty | 18.063 | 18.063 |
+| 512 KiB · After return | 5 | Pooled copy | 21.718 | 21.718 |
+| 1 MiB · 16 held tasks | 1 | Fresh + GC | 33.678 | 33.678 |
+| 1 MiB · 16 held tasks | 2 | **RefTracker** | **33.685** | **33.685** |
+| 1 MiB · 16 held tasks | 3 | Netty | 34.051 | 34.050 – 34.051 |
+| 1 MiB · 16 held tasks | 4 | Fresh copy | 41.678 | 41.678 |
+| 1 MiB · 16 held tasks | 5 | Pooled copy | 41.679 | 41.679 |
+| 1 MiB · After return | 1 | Fresh + GC | 1.716 | 1.716 |
+| 1 MiB · After return | 2 | Fresh copy | 9.716 | 9.716 |
+| 1 MiB · After return | 3 | **RefTracker** | **33.724** | **33.724** |
+| 1 MiB · After return | 4 | Netty | 34.063 | 34.063 |
+| 1 MiB · After return | 5 | Pooled copy | 41.718 | 41.718 |
+
+[memory.csv](../benchmarks/results-m4/results-slow/memory.csv)
+
+## Asynchronous handoff RSS
+
+Absolute occupied heap and process RSS with 16 held tasks and after completion. Three JVMs per cell.
+
+![Asynchronous handoff RSS](charts/m4-async-rss-en.svg)
+
+| Scenario | Rank | Mode | RSS MiB | Observed range |
+|---|---|---|---|---|
+| 64 B · 16 held tasks | 1 | Fresh copy | 59.81 | 59.78 – 59.92 |
+| 64 B · 16 held tasks | 2 | Fresh + GC | 59.86 | 59.62 – 60.05 |
+| 64 B · 16 held tasks | 3 | **RefTracker** | **59.86** | **59.34 – 59.89** |
+| 64 B · 16 held tasks | 4 | Pooled copy | 59.89 | 59.83 – 60.08 |
+| 64 B · 16 held tasks | 5 | Netty | 65.64 | 65.62 – 65.70 |
+| 64 B · After return | 1 | Fresh copy | 60.53 | 60.42 – 60.61 |
+| 64 B · After return | 2 | Fresh + GC | 60.56 | 60.45 – 60.62 |
+| 64 B · After return | 3 | Pooled copy | 60.66 | 60.56 – 60.67 |
+| 64 B · After return | 4 | **RefTracker** | **60.84** | **60.67 – 61.06** |
+| 64 B · After return | 5 | Netty | 65.67 | 65.66 – 65.70 |
+| 256 B · 16 held tasks | 1 | Pooled copy | 59.91 | 59.89 – 60.12 |
+| 256 B · 16 held tasks | 2 | **RefTracker** | **59.91** | **59.86 – 60.06** |
+| 256 B · 16 held tasks | 3 | Fresh copy | 59.97 | 59.91 – 60.00 |
+| 256 B · 16 held tasks | 4 | Fresh + GC | 59.98 | 59.94 – 60.03 |
+| 256 B · 16 held tasks | 5 | Netty | 65.72 | 65.59 – 65.86 |
+| 256 B · After return | 1 | Pooled copy | 60.39 | 60.34 – 60.77 |
+| 256 B · After return | 2 | Fresh copy | 60.58 | 60.56 – 60.64 |
+| 256 B · After return | 3 | Fresh + GC | 60.69 | 60.53 – 60.80 |
+| 256 B · After return | 4 | **RefTracker** | **60.73** | **60.72 – 60.75** |
+| 256 B · After return | 5 | Netty | 65.77 | 65.64 – 65.89 |
+| 512 B · 16 held tasks | 1 | Fresh + GC | 59.92 | 59.91 – 60.17 |
+| 512 B · 16 held tasks | 2 | Pooled copy | 59.95 | 59.77 – 60.08 |
+| 512 B · 16 held tasks | 3 | Fresh copy | 60.00 | 59.89 – 60.00 |
+| 512 B · 16 held tasks | 4 | **RefTracker** | **60.22** | **60.08 – 60.27** |
+| 512 B · 16 held tasks | 5 | Netty | 65.77 | 65.75 – 65.81 |
+| 512 B · After return | 1 | Fresh + GC | 60.55 | 60.44 – 60.62 |
+| 512 B · After return | 2 | Fresh copy | 60.61 | 60.55 – 60.64 |
+| 512 B · After return | 3 | Pooled copy | 60.75 | 60.41 – 60.80 |
+| 512 B · After return | 4 | **RefTracker** | **60.80** | **60.70 – 60.98** |
+| 512 B · After return | 5 | Netty | 65.81 | 65.78 – 65.81 |
+| 1 KiB · 16 held tasks | 1 | Pooled copy | 60.22 | 59.92 – 60.25 |
+| 1 KiB · 16 held tasks | 2 | **RefTracker** | **60.42** | **60.41 – 60.45** |
+| 1 KiB · 16 held tasks | 3 | Fresh copy | 60.44 | 60.38 – 60.50 |
+| 1 KiB · 16 held tasks | 4 | Fresh + GC | 60.53 | 60.22 – 60.64 |
+| 1 KiB · 16 held tasks | 5 | Netty | 66.00 | 65.94 – 66.16 |
+| 1 KiB · After return | 1 | Pooled copy | 60.78 | 60.70 – 61.00 |
+| 1 KiB · After return | 2 | Fresh + GC | 60.89 | 60.84 – 61.09 |
+| 1 KiB · After return | 3 | **RefTracker** | **60.97** | **60.95 – 61.02** |
+| 1 KiB · After return | 4 | Fresh copy | 61.03 | 60.88 – 61.08 |
+| 1 KiB · After return | 5 | Netty | 66.05 | 65.97 – 66.17 |
+| 4 KiB · 16 held tasks | 1 | **RefTracker** | **60.59** | **60.44 – 60.62** |
+| 4 KiB · 16 held tasks | 2 | Pooled copy | 60.73 | 60.02 – 60.84 |
+| 4 KiB · 16 held tasks | 3 | Fresh + GC | 61.25 | 61.14 – 61.34 |
+| 4 KiB · 16 held tasks | 4 | Fresh copy | 61.42 | 61.22 – 61.50 |
+| 4 KiB · 16 held tasks | 5 | Netty | 66.23 | 66.14 – 66.39 |
+| 4 KiB · After return | 1 | Pooled copy | 60.92 | 60.89 – 61.36 |
+| 4 KiB · After return | 2 | **RefTracker** | **60.97** | **60.97 – 61.30** |
+| 4 KiB · After return | 3 | Fresh + GC | 61.83 | 61.39 – 61.84 |
+| 4 KiB · After return | 4 | Fresh copy | 62.16 | 61.66 – 62.17 |
+| 4 KiB · After return | 5 | Netty | 66.25 | 66.16 – 66.41 |
+| 16 KiB · 16 held tasks | 1 | **RefTracker** | **60.78** | **60.67 – 61.28** |
+| 16 KiB · 16 held tasks | 2 | Pooled copy | 61.05 | 60.75 – 61.41 |
+| 16 KiB · 16 held tasks | 3 | Fresh copy | 63.84 | 63.52 – 63.89 |
+| 16 KiB · 16 held tasks | 4 | Fresh + GC | 63.98 | 63.78 – 64.03 |
+| 16 KiB · 16 held tasks | 5 | Netty | 66.61 | 66.58 – 66.66 |
+| 16 KiB · After return | 1 | Pooled copy | 61.48 | 61.45 – 61.83 |
+| 16 KiB · After return | 2 | **RefTracker** | **61.64** | **61.44 – 61.67** |
+| 16 KiB · After return | 3 | Fresh copy | 64.27 | 64.23 – 64.33 |
+| 16 KiB · After return | 4 | Fresh + GC | 64.50 | 64.41 – 64.55 |
+| 16 KiB · After return | 5 | Netty | 66.62 | 66.59 – 66.69 |
+| 32 KiB · 16 held tasks | 1 | **RefTracker** | **61.31** | **60.77 – 61.61** |
+| 32 KiB · 16 held tasks | 2 | Pooled copy | 61.70 | 61.67 – 61.75 |
+| 32 KiB · 16 held tasks | 3 | Netty | 66.98 | 66.86 – 67.03 |
+| 32 KiB · 16 held tasks | 4 | Fresh + GC | 67.34 | 67.31 – 67.58 |
+| 32 KiB · 16 held tasks | 5 | Fresh copy | 67.73 | 67.59 – 67.97 |
+| 32 KiB · After return | 1 | **RefTracker** | **62.02** | **61.95 – 62.02** |
+| 32 KiB · After return | 2 | Pooled copy | 62.16 | 61.89 – 62.17 |
+| 32 KiB · After return | 3 | Netty | 67.02 | 66.88 – 67.06 |
+| 32 KiB · After return | 4 | Fresh + GC | 67.94 | 67.70 – 67.95 |
+| 32 KiB · After return | 5 | Fresh copy | 68.17 | 68.11 – 68.28 |
+| 64 KiB · 16 held tasks | 1 | **RefTracker** | **62.55** | **62.41 – 62.59** |
+| 64 KiB · 16 held tasks | 2 | Pooled copy | 62.73 | 62.70 – 63.06 |
+| 64 KiB · 16 held tasks | 3 | Netty | 68.09 | 67.92 – 68.50 |
+| 64 KiB · 16 held tasks | 4 | Fresh + GC | 74.62 | 74.52 – 74.73 |
+| 64 KiB · 16 held tasks | 5 | Fresh copy | 74.84 | 74.83 – 74.88 |
+| 64 KiB · After return | 1 | **RefTracker** | **62.95** | **62.89 – 62.97** |
+| 64 KiB · After return | 2 | Pooled copy | 63.33 | 63.33 |
+| 64 KiB · After return | 3 | Netty | 68.12 | 67.94 – 68.52 |
+| 64 KiB · After return | 4 | Fresh + GC | 74.95 | 74.89 – 74.97 |
+| 64 KiB · After return | 5 | Fresh copy | 75.41 | 75.31 – 75.42 |
+| 128 KiB · 16 held tasks | 1 | **RefTracker** | **64.36** | **64.31 – 64.41** |
+| 128 KiB · 16 held tasks | 2 | Pooled copy | 65.31 | 65.05 – 65.41 |
+| 128 KiB · 16 held tasks | 3 | Netty | 69.95 | 69.92 – 69.97 |
+| 128 KiB · 16 held tasks | 4 | Fresh + GC | 89.22 | 89.08 – 89.33 |
+| 128 KiB · 16 held tasks | 5 | Fresh copy | 89.80 | 89.62 – 90.06 |
+| 128 KiB · After return | 1 | **RefTracker** | **64.91** | **64.84 – 64.91** |
+| 128 KiB · After return | 2 | Pooled copy | 65.70 | 65.70 – 65.86 |
+| 128 KiB · After return | 3 | Netty | 69.97 | 69.94 – 70.00 |
+| 128 KiB · After return | 4 | Fresh + GC | 89.42 | 89.42 – 89.59 |
+| 128 KiB · After return | 5 | Fresh copy | 90.09 | 90.02 – 90.25 |
+| 256 KiB · 16 held tasks | 1 | **RefTracker** | **68.44** | **68.44 – 68.47** |
+| 256 KiB · 16 held tasks | 2 | Pooled copy | 70.41 | 70.27 – 70.47 |
+| 256 KiB · 16 held tasks | 3 | Netty | 73.97 | 73.91 – 74.06 |
+| 256 KiB · 16 held tasks | 4 | Fresh + GC | 102.06 | 101.53 – 102.88 |
+| 256 KiB · 16 held tasks | 5 | Fresh copy | 104.42 | 103.83 – 104.84 |
+| 256 KiB · After return | 1 | **RefTracker** | **69.02** | **68.98 – 69.03** |
+| 256 KiB · After return | 2 | Pooled copy | 70.98 | 70.84 – 70.98 |
+| 256 KiB · After return | 3 | Netty | 73.98 | 73.92 – 74.08 |
+| 256 KiB · After return | 4 | Fresh + GC | 102.70 | 102.62 – 103.27 |
+| 256 KiB · After return | 5 | Fresh copy | 104.84 | 104.39 – 104.91 |
+| 512 KiB · 16 held tasks | 1 | **RefTracker** | **68.70** | **68.61 – 69.38** |
+| 512 KiB · 16 held tasks | 2 | Pooled copy | 70.64 | 69.94 – 70.88 |
+| 512 KiB · 16 held tasks | 3 | Netty | 74.19 | 74.17 – 74.23 |
+| 512 KiB · 16 held tasks | 4 | Fresh copy | 119.75 | 119.72 – 119.78 |
+| 512 KiB · 16 held tasks | 5 | Fresh + GC | 119.88 | 119.81 – 120.11 |
+| 512 KiB · After return | 1 | **RefTracker** | **69.28** | **69.23 – 69.42** |
+| 512 KiB · After return | 2 | Pooled copy | 71.16 | 71.11 – 71.38 |
+| 512 KiB · After return | 3 | Netty | 74.20 | 74.20 – 74.25 |
+| 512 KiB · After return | 4 | Fresh copy | 120.14 | 120.12 – 120.28 |
+| 512 KiB · After return | 5 | Fresh + GC | 120.23 | 120.12 – 120.31 |
+| 1 MiB · 16 held tasks | 1 | **RefTracker** | **76.80** | **76.73 – 76.89** |
+| 1 MiB · 16 held tasks | 2 | Pooled copy | 80.72 | 80.66 – 80.73 |
+| 1 MiB · 16 held tasks | 3 | Netty | 81.84 | 81.84 – 81.91 |
+| 1 MiB · 16 held tasks | 4 | Fresh copy | 118.31 | 118.19 – 118.36 |
+| 1 MiB · 16 held tasks | 5 | Fresh + GC | 118.33 | 118.12 – 118.39 |
+| 1 MiB · After return | 1 | **RefTracker** | **77.36** | **77.28 – 77.45** |
+| 1 MiB · After return | 2 | Pooled copy | 81.20 | 81.08 – 81.20 |
+| 1 MiB · After return | 3 | Netty | 81.88 | 81.88 – 81.92 |
+| 1 MiB · After return | 4 | Fresh copy | 118.69 | 118.69 – 118.77 |
+| 1 MiB · After return | 5 | Fresh + GC | 118.75 | 118.75 – 118.91 |
+
+[memory.csv](../benchmarks/results-m4/results-slow/memory.csv)
+
+## Checkout ID lookup
+
+Readers acquire and return rights on the same live checkout. The benchmark-only boxed Long is a reference implementation. Four JVMs per cell.
+
+![Checkout ID lookup](charts/m4-checkout-ids-en.svg)
+
+| Scenario | Rank | Mode | Million pairs/s | Observed range | Allocated B/pair |
+|---|---|---|---|---|---|
+| 1 reader | 1 | **RefTracker · primitive long** | **139.08** | **138.89 – 139.49** | **<0.001** |
+| 1 reader | 2 | **RefTracker · equal String** | **131.54** | **130.99 – 132.35** | **<0.001** |
+| 1 reader | 3 | **RefTracker · same String** | **131.41** | **131.01 – 132.59** | **<0.001** |
+| 1 reader | 4 | Boxed Long | 124.42 | 121.82 – 124.45 | <0.001 |
+| 1 reader | 5 | **RefTracker · formatted String** | **68.81** | **68.57 – 69.14** | **32.000** |
+| 3 readers | 1 | Boxed Long | 26.68 | 15.64 – 26.94 | 0.001 |
+| 3 readers | 2 | **RefTracker · same String** | **24.24** | **8.61 – 25.19** | **0.001** |
+| 3 readers | 3 | **RefTracker · primitive long** | **23.87** | **13.81 – 24.73** | **0.001** |
+| 3 readers | 4 | **RefTracker · equal String** | **22.73** | **21.65 – 23.48** | **0.001** |
+| 3 readers | 5 | **RefTracker · formatted String** | **17.79** | **14.21 – 21.68** | **32.002** |
+
+[public-api.csv](../benchmarks/results-m4/research/checkout-ids/public-api.csv)
+
 ## Formatted text fan-out
 
 Two readers receive the same formatted record. The length counts ASCII body characters. Four JVMs per cell with a 128 MiB G1 heap.
@@ -549,3 +836,172 @@ Two readers receive the same formatted record. The length counts ASCII body char
 | 16384 characters | 5 | Fresh shared builder | 231,154 | 222,743 – 231,428 | 16,456.091 | 60 | 9.0 |
 
 [text-fanout.csv](../benchmarks/results-m4/results-slow/text-fanout.csv)
+
+## Throughput during the JFR run
+
+JFR times each window of 16 completed messages. Batch p99 includes work and queueing across the window. Pause shares pool all four JVMs per cell.
+
+![Throughput during the JFR run](charts/m4-gc-window-throughput-en.svg)
+
+| Scenario | Rank | Mode | Messages/s | Observed range | Batch p99 (ms) | Batches with a pause % | Time paused % |
+|---|---|---|---|---|---|---|---|
+| 1 KiB · 64 MiB heap | 1 | Fresh + GC | 1,305,332 | 1,296,246 – 1,310,820 | 0.018 | 0.04 | 0.434 |
+| 1 KiB · 64 MiB heap | 2 | **RefTracker** | **1,233,408** | **1,224,585 – 1,238,516** | **0.018** | **0** | **0** |
+| 1 KiB · 256 MiB heap | 1 | Fresh + GC | 1,301,571 | 1,299,347 – 1,303,141 | 0.018 | <0.01 | 0.497 |
+| 1 KiB · 256 MiB heap | 2 | **RefTracker** | **1,240,019** | **1,232,901 – 1,244,862** | **0.018** | **0** | **0** |
+| 512 KiB · 64 MiB heap | 1 | **RefTracker** | **6,133** | **6,095 – 6,145** | **2.792** | **0** | **0** |
+| 512 KiB · 64 MiB heap | 2 | Fresh + GC | 5,778 | 5,752 – 5,783 | 2.971 | 99.98 | 4.341 |
+| 512 KiB · 256 MiB heap | 1 | **RefTracker** | **6,145** | **6,097 – 6,162** | **2.943** | **0** | **0** |
+| 512 KiB · 256 MiB heap | 2 | Fresh + GC | 5,957 | 5,941 – 5,966 | 3.121 | 15.38 | 1.780 |
+
+[gc-windows.csv](../benchmarks/results-m4/results-slow/gc-windows.csv) · [gc-windows.csv.gz](../benchmarks/results-m4/results-slow/gc-windows.csv.gz)
+
+## Batch latency during the JFR run
+
+JFR times each window of 16 completed messages. Batch p99 includes work and queueing across the window. Pause shares pool all four JVMs per cell.
+
+![Batch latency during the JFR run](charts/m4-gc-window-latency-en.svg)
+
+| Scenario | Rank | Mode | Batch p99 (ms) | Observed range | Messages/s | Batches with a pause % | Time paused % |
+|---|---|---|---|---|---|---|---|
+| 1 KiB · 64 MiB heap | 1 | Fresh + GC | 0.018 | 0.017 – 0.018 | 1,305,332 | 0.04 | 0.434 |
+| 1 KiB · 64 MiB heap | 2 | **RefTracker** | **0.018** | **0.016 – 0.020** | **1,233,408** | **0** | **0** |
+| 1 KiB · 256 MiB heap | 1 | Fresh + GC | 0.018 | 0.017 – 0.018 | 1,301,571 | <0.01 | 0.497 |
+| 1 KiB · 256 MiB heap | 2 | **RefTracker** | **0.018** | **0.018 – 0.022** | **1,240,019** | **0** | **0** |
+| 512 KiB · 64 MiB heap | 1 | **RefTracker** | **2.792** | **2.780 – 3.038** | **6,133** | **0** | **0** |
+| 512 KiB · 64 MiB heap | 2 | Fresh + GC | 2.971 | 2.947 – 3.221 | 5,778 | 99.98 | 4.341 |
+| 512 KiB · 256 MiB heap | 1 | **RefTracker** | **2.943** | **2.766 – 3.473** | **6,145** | **0** | **0** |
+| 512 KiB · 256 MiB heap | 2 | Fresh + GC | 3.121 | 3.099 – 3.143 | 5,957 | 15.38 | 1.780 |
+
+[gc-windows.csv](../benchmarks/results-m4/results-slow/gc-windows.csv) · [gc-windows.csv.gz](../benchmarks/results-m4/results-slow/gc-windows.csv.gz)
+
+## Sustained throughput over 60 seconds
+
+Six 10-second intervals per JVM, two JVMs per mode. Time paused counts stop-the-world pauses in the measured intervals.
+
+![Sustained throughput over 60 seconds](charts/m4-gc-sustained-throughput-en.svg)
+
+| Scenario | Rank | Mode | Messages/s | Observed range | Time paused % | Allocation MiB/s | GC pauses | Full GCs |
+|---|---|---|---|---|---|---|---|---|
+| 512 KiB payload · 64 MiB heap | 1 | **RefTracker** | **6,147** | **6,144 – 6,150** | **0** | **<0.001** | **0** | **0** |
+| 512 KiB payload · 64 MiB heap | 2 | Fresh + GC | 5,790 | 5,790 – 5,791 | 3.840 | 2,895.317 | 21,650 | 0 |
+| 16,384 characters · 128 MiB heap | 1 | **RefTracker + builder** | **233,595** | **233,588 – 233,603** | **0** | **0.028** | **0** | **0** |
+| 16,384 characters · 128 MiB heap | 2 | Local builder → String | 230,862 | 230,811 – 230,912 | 0.673 | 3,621.309 | 2,942 | 0 |
+
+[intervals.csv](../benchmarks/results-m4/results-slow/sustained/intervals.csv)
+
+## Pauses over 60 seconds
+
+Six 10-second intervals per JVM, two JVMs per mode. Time paused counts stop-the-world pauses in the measured intervals.
+
+![Pauses over 60 seconds](charts/m4-gc-sustained-pauses-en.svg)
+
+| Scenario | Rank | Mode | Time paused % | Observed range | Messages/s | Allocation MiB/s | GC pauses | Full GCs |
+|---|---|---|---|---|---|---|---|---|
+| 512 KiB payload · 64 MiB heap | 1 | **RefTracker** | **0** | **0** | **6,147** | **<0.001** | **0** | **0** |
+| 512 KiB payload · 64 MiB heap | 2 | Fresh + GC | 3.840 | 3.828 – 3.853 | 5,790 | 2,895.317 | 21,650 | 0 |
+| 16,384 characters · 128 MiB heap | 1 | **RefTracker + builder** | **0** | **0** | **233,595** | **0.028** | **0** | **0** |
+| 16,384 characters · 128 MiB heap | 2 | Local builder → String | 0.673 | 0.672 – 0.674 | 230,862 | 3,621.309 | 2,942 | 0 |
+
+[intervals.csv](../benchmarks/results-m4/results-slow/sustained/intervals.csv)
+
+## Throughput under the Full GC workloads
+
+32,768 messages per trial and four JVMs per cell. The requested case calls System.gc() every 128 drained batches.
+
+![Throughput under the Full GC workloads](charts/m4-full-gc-throughput-en.svg)
+
+| Scenario | Rank | Mode | Messages/s | Observed range | Time paused (ms) | Full GCs | Full GC time (ms) | Longest Full GC (ms) |
+|---|---|---|---|---|---|---|---|---|
+| G1 · 64 MiB heap · Requested | 1 | **RefTracker** | **6,105** | **6,079 – 6,147** | **18.68** | **16** | **18.68** | **1.52** |
+| G1 · 64 MiB heap · Requested | 2 | Fresh + GC | 5,781 | 5,778 – 5,789 | 233.89 | 16 | 18.56 | 1.33 |
+| G1 · 64 MiB heap · Automatic | 1 | **RefTracker** | **6,138** | **6,095 – 6,162** | **0** | **0** | **0** | **0** |
+| G1 · 64 MiB heap · Automatic | 2 | Fresh + GC | 5,789 | 5,682 – 5,803 | 217.21 | 0 | 0 | 0 |
+| G1 · 32 MiB heap · Automatic | 1 | **RefTracker** | **6,142** | **6,098 – 6,163** | **0** | **0** | **0** | **0** |
+| G1 · 32 MiB heap · Automatic | 2 | Fresh + GC | 5,255 | 5,165 – 5,281 | 584.00 | 0 | 0 | 0 |
+| Serial · 32 MiB heap · Automatic | 1 | **RefTracker** | **6,143** | **6,131 – 6,144** | **0** | **0** | **0** | **0** |
+| Serial · 32 MiB heap · Automatic | 2 | Fresh + GC | 5,287 | 5,265 – 5,302 | 748.25 | 512 | 568.46 | 2.05 |
+
+[trials.csv](../benchmarks/results-m4/results-slow/full-gc/trials.csv)
+
+## Pause time under the Full GC workloads
+
+32,768 messages per trial and four JVMs per cell. The requested case calls System.gc() every 128 drained batches.
+
+![Pause time under the Full GC workloads](charts/m4-full-gc-pauses-en.svg)
+
+| Scenario | Rank | Mode | Time paused (ms) | Observed range | Messages/s | Full GCs | Full GC time (ms) | Longest Full GC (ms) |
+|---|---|---|---|---|---|---|---|---|
+| G1 · 64 MiB heap · Requested | 1 | **RefTracker** | **18.68** | **18.53 – 19.42** | **6,105** | **16** | **18.68** | **1.52** |
+| G1 · 64 MiB heap · Requested | 2 | Fresh + GC | 233.89 | 233.59 – 234.87 | 5,781 | 16 | 18.56 | 1.33 |
+| G1 · 64 MiB heap · Automatic | 1 | **RefTracker** | **0** | **0** | **6,138** | **0** | **0** | **0** |
+| G1 · 64 MiB heap · Automatic | 2 | Fresh + GC | 217.21 | 216.78 – 223.72 | 5,789 | 0 | 0 | 0 |
+| G1 · 32 MiB heap · Automatic | 1 | **RefTracker** | **0** | **0** | **6,142** | **0** | **0** | **0** |
+| G1 · 32 MiB heap · Automatic | 2 | Fresh + GC | 584.00 | 581.27 – 589.61 | 5,255 | 0 | 0 | 0 |
+| Serial · 32 MiB heap · Automatic | 1 | **RefTracker** | **0** | **0** | **6,143** | **0** | **0** | **0** |
+| Serial · 32 MiB heap · Automatic | 2 | Fresh + GC | 748.25 | 732.84 – 756.13 | 5,287 | 512 | 568.46 | 2.05 |
+
+[trials.csv](../benchmarks/results-m4/results-slow/full-gc/trials.csv)
+
+## Same-pool control throughput
+
+Same 512 KiB pipeline and 16-entry stock for RefTracker and Netty. Six JVMs per mode with automatic Serial GC.
+
+![Same-pool control throughput](charts/m4-pool-control-throughput-en.svg)
+
+| Scenario | Rank | Mode | Messages/s | Observed range | Time paused (ms) | Full GCs | Full GC time (ms) | Longest Full GC (ms) |
+|---|---|---|---|---|---|---|---|---|
+| Serial · 32 MiB heap · Automatic | 1 | **RefTracker** | **6,139** | **6,135 – 6,143** | **0** | **0** | **0** | **0** |
+| Serial · 32 MiB heap · Automatic | 2 | Netty | 6,116 | 5,802 – 6,155 | 0 | 0 | 0 | 0 |
+| Serial · 32 MiB heap · Automatic | 3 | Fresh + GC | 5,300 | 5,270 – 5,317 | 737.86 | 512 | 559.14 | 1.56 |
+
+[trials.csv](../benchmarks/results-m4/results-slow/full-gc/pool-control/trials.csv)
+
+## Same-pool control pauses
+
+Same 512 KiB pipeline and 16-entry stock for RefTracker and Netty. Six JVMs per mode with automatic Serial GC.
+
+![Same-pool control pauses](charts/m4-pool-control-pauses-en.svg)
+
+| Scenario | Rank | Mode | Time paused (ms) | Observed range | Messages/s | Full GCs | Full GC time (ms) | Longest Full GC (ms) |
+|---|---|---|---|---|---|---|---|---|
+| Serial · 32 MiB heap · Automatic | 1 | Netty | 0 | 0 | 6,116 | 0 | 0 | 0 |
+| Serial · 32 MiB heap · Automatic | 2 | **RefTracker** | **0** | **0** | **6,139** | **0** | **0** | **0** |
+| Serial · 32 MiB heap · Automatic | 3 | Fresh + GC | 737.86 | 729.96 – 756.21 | 5,300 | 512 | 559.14 | 1.56 |
+
+[trials.csv](../benchmarks/results-m4/results-slow/full-gc/pool-control/trials.csv)
+
+## G1 heap-size pilot
+
+One exploratory JVM per cell, with equal requested heap limits.
+
+| Requested heap | Mode | Outcome | Measured messages | Full GCs including startup |
+|---|---|---|---|---|
+| 16 MiB heap | **RefTracker** | OutOfMemoryError | — | 4 |
+| 16 MiB heap | Fresh + GC | OutOfMemoryError | — | 4 |
+| 17 MiB heap | **RefTracker** | completed | 4096 | 0 |
+| 17 MiB heap | Fresh + GC | completed | 4096 | 0 |
+| 18 MiB heap | **RefTracker** | completed | 4096 | 0 |
+| 18 MiB heap | Fresh + GC | completed | 4096 | 0 |
+| 19 MiB heap | **RefTracker** | completed | 4096 | 0 |
+| 19 MiB heap | Fresh + GC | completed | 4096 | 0 |
+| 20 MiB heap | **RefTracker** | completed | 4096 | 0 |
+| 20 MiB heap | Fresh + GC | completed | 4096 | 0 |
+| 24 MiB heap | **RefTracker** | completed | 4096 | 0 |
+| 24 MiB heap | Fresh + GC | completed | 4096 | 0 |
+| 28 MiB heap | **RefTracker** | completed | 4096 | 0 |
+| 28 MiB heap | Fresh + GC | completed | 4096 | 0 |
+| 32 MiB heap | **RefTracker** | completed | 4096 | 0 |
+| 32 MiB heap | Fresh + GC | completed | 4096 | 0 |
+
+[g1-heap-pilot.csv](../benchmarks/results-m4/results-slow/full-gc/g1-heap-pilot.csv)
+
+## Reproduce
+
+Set `JAVA_HOME` to the desired full JDK and run the campaign and report generators from the repository root.
+
+```sh
+python3 benchmarks/m4_campaign.py --out build/results-m4
+python3 -m pip install matplotlib==3.11.2
+python3 benchmarks/m4_report.py --data build/results-m4
+```

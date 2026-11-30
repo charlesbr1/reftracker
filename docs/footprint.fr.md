@@ -51,3 +51,47 @@ La ligne d’un million d’instances de 64 octets comprend **64 millions d’oc
 | 64 | 13,0 Kio |
 
 Ces nombres concernent **les files seules**. Le coût du thread Java et de sa pile native s’ajoute pour chaque worker. Le tas et la mémoire résidente du processus sont deux indicateurs différents. Les valeurs de cette page utilisent le Mac mini M4 et HotSpot 27.0.1.1. [Exemple complet](../examples/WorkerHandoff.java)
+
+### Mémoire mesurée avec les threads
+
+Le banc garde le même stock de 16 instances de 64 octets. Chaque worker attend dans une file vide. Les valeurs donnent les écarts par rapport au même processus avant le démarrage des workers, sur quatre JVM. Le RSS couvre l’ensemble du processus, dont les pages résidentes des piles et du runtime. HotSpot indique une taille de pile par défaut de 2 Mio par thread. Le RSS mesure les pages effectivement résidentes pendant ce test au repos.
+
+| Workers | Écart de tas (Kio) | Écart de RSS (Mio) |
+|---|---|---|
+| 0 | 1,17 | 0,02 |
+| 2 | 20,08 | 0,38 |
+| 16 | 27,02 | 1,91 |
+| 32 | 34,96 | 3,69 |
+| 64 | 50,84 | 7,40 |
+
+![Tas Java occupé par les workers au repos](charts/m4-worker-heap-fr.svg)
+
+![Mémoire résidente des workers au repos](charts/m4-worker-rss-fr.svg)
+
+[Mesures brutes des workers](../benchmarks/results-m4/supplements/worker-memory) · [Banc de mesure du tas et du RSS](../benchmarks/m4_worker_memory.py)
+
+### Workers natifs et virtuels au repos
+
+À 256 workers, le RSS augmente de **30,16 Mio** avec les threads natifs et de **3,03 Mio** avec les virtuels. Le tas Java occupé augmente davantage avec les virtuels. À 4 096 workers virtuels, la hausse du RSS est de **15,38 Mio**.
+
+Les deux types de thread utilisent le même pool de 16 instances de 64 o et chacun attend dans une file individuelle de 16 références. Chaque valeur est la médiane de quatre différences avant et après le démarrage. Le nombre de threads plateforme est relevé via le MXBean Java. On mesure aussi un témoin sans worker pour situer la dérive de la JVM.
+
+| Type | Workers | Écart de tas (Kio) | Écart de RSS (Mio) | Threads plateforme Java après démarrage |
+|---|---|---|---|---|
+| Témoin | 0 | 9,24 | 0,04 | 6,0 |
+| Natifs | 1 | 27,58 | 0,31 | 7,0 |
+| Virtuels | 1 | 44,25 | 1,03 | 8,0 |
+| Natifs | 16 | 35,02 | 1,92 | 22,0 |
+| Virtuels | 16 | 90,75 | 1,48 | 11,5 |
+| Natifs | 64 | 58,84 | 7,55 | 70,0 |
+| Virtuels | 64 | 228,16 | 2,00 | 14,0 |
+| Natifs | 256 | 153,98 | 30,16 | 262,0 |
+| Virtuels | 256 | 764,14 | 3,03 | 16,0 |
+| Virtuels | 1 024 | 2 939,69 | 6,70 | 17,0 |
+| Virtuels | 4 096 | 11 086,52 | 15,38 | 17,0 |
+
+![Tas des workers natifs et virtuels](charts/m4-virtual-worker-heap-fr.svg)
+
+![RSS des workers natifs et virtuels](charts/m4-virtual-worker-rss-fr.svg)
+
+[Mesures brutes](../benchmarks/results-m4/supplements/virtual-worker-memory) · [Banc mémoire](../benchmarks/m4_virtual_worker_memory.py) · [Débit sous charge](benchmarks-m4-pool.fr.md#débit-des-workers-natifs-et-virtuels)

@@ -28,6 +28,8 @@ L’application crée une seule `Inbox` pour le canal entre le producteur et le 
 
 L’exemple SPSC utilise quatre cases pour que plusieurs publications puissent attendre dans un petit tableau. `DEPTH` est une puissance de deux, ce qui permet d’associer chaque numéro de séquence à une case par un masque de bits. Quand l’anneau est plein, la publication attend ou renvoie un refus. L’application choisit la capacité selon le nombre de publications qu’elle veut pouvoir mettre en attente pendant une rafale. Le pool fournit une instance par emprunt en cours, y compris pour les instances que le lecteur lent utilise encore. Deux droits sur A mobilisent une seule instance. L’animation utilise deux cases et deux instances pour rendre visible le réemploi des cases. [Mesures de l’empreinte mémoire](footprint.fr.md)
 
+Sur le M4, quatre cases donnent la meilleure médiane à 64 o par message, avec **2,00 millions de messages terminés/s**. Les étendues se recouvrent avec 16 et 64 cases. À 4 Kio, les médianes de deux à 64 cases tiennent dans un écart de 1,1 %. Une seule case est plus lente dans les quatre essais appariés pour les deux tailles. L’exemple garde quatre cases. [Comparaison des capacités](benchmarks-m4-pool.fr.md#capacité-de-lanneau-spsc)
+
 ## Passage de main, réemploi des cases et ordre de restitution
 
 | Terme | Dans l’animation |

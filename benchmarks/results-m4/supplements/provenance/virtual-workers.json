@@ -1,0 +1,411 @@
+{
+  "configuration": {
+    "provenance": {
+      "java_version": "java 27.0.1.1 2026-11-17\nJava(TM) SE Runtime Environment (build 27.0.1.1+4-22)\nJava HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing)",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "performance_cores": 4,
+        "efficiency_cores": 6,
+        "memory_bytes": 17179869184,
+        "model": "Mac16,10",
+        "system": "Darwin",
+        "system_version": "27.0.1",
+        "system_build": "26A434",
+        "architecture": "arm64"
+      },
+      "source_sha256": "44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709",
+      "fixture_sha256": "ebd14f945b08bc806319bc06b0314d732c4dbb2918205f4828230d7d7e9cc531",
+      "runner_sha256": "de80b7cfbec7a3ec277eca29feb31265ea9cce9dced2f95d631edfc3be6a0147",
+      "common_runner_sha256": "b7d43d56bbed159a25c6433f7bcf3bd7b16b6002ae3439a67ee4e6bb4f73bcf6",
+      "stock_instances": [
+        64,
+        4096
+      ],
+      "payload_bytes": 64,
+      "producer_threads": 1,
+      "worker_mailbox_capacity": 65,
+      "blocking_workload_sleep_ms": 1,
+      "producer_unit": "published instance",
+      "worker_unit": "one recipient checking one instance",
+      "allocation_scope": "JMH GC profiler, VM-wide bytes during the measurement intervals"
+    },
+    "cases": [
+      {
+        "name": "virtual-workers-platform-1-checksum-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "1",
+          "workload": "checksum",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-platform-1-sleep1ms-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "1",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-platform-16-checksum-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "16",
+          "workload": "checksum",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-platform-16-sleep1ms-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "16",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-platform-64-checksum-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "64",
+          "workload": "checksum",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-platform-64-sleep1ms-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "64",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-platform-256-checksum-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "256",
+          "workload": "checksum",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-platform-256-sleep1ms-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "256",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-platform-16-checksum-to4-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "16",
+          "workload": "checksum",
+          "fanout": "4",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-platform-256-checksum-to4-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "256",
+          "workload": "checksum",
+          "fanout": "4",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-1-checksum-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "1",
+          "workload": "checksum",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-1-sleep1ms-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "1",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-16-checksum-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "16",
+          "workload": "checksum",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-16-sleep1ms-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "16",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-64-checksum-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "64",
+          "workload": "checksum",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-64-sleep1ms-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "64",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-256-checksum-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "256",
+          "workload": "checksum",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-256-sleep1ms-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "256",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-1024-checksum-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "1024",
+          "workload": "checksum",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-1024-sleep1ms-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "1024",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-4096-checksum-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "4096",
+          "workload": "checksum",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-4096-sleep1ms-to1-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "4096",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-16-checksum-to4-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "16",
+          "workload": "checksum",
+          "fanout": "4",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-256-checksum-to4-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "256",
+          "workload": "checksum",
+          "fanout": "4",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-4096-checksum-to4-stock64",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "4096",
+          "workload": "checksum",
+          "fanout": "4",
+          "stockSize": "64"
+        }
+      },
+      {
+        "name": "virtual-workers-platform-256-sleep1ms-to1-stock4096",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "platform",
+          "workers": "256",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "4096"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-256-sleep1ms-to1-stock4096",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "256",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "4096"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-1024-sleep1ms-to1-stock4096",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "1024",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "4096"
+        }
+      },
+      {
+        "name": "virtual-workers-virtual-4096-sleep1ms-to1-stock4096",
+        "benchmark": "bench.VirtualWorkerFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "kind": "virtual",
+          "workers": "4096",
+          "workload": "sleep1ms",
+          "fanout": "1",
+          "stockSize": "4096"
+        }
+      }
+    ],
+    "rounds": [
+      1,
+      2,
+      3
+    ],
+    "seed": 768996,
+    "jvm_args": [
+      "-Xms256m",
+      "-Xmx256m",
+      "-XX:+UseG1GC"
+    ],
+    "jmh_args": [
+      "-f",
+      "1",
+      "-wi",
+      "3",
+      "-w",
+      "250ms",
+      "-i",
+      "4",
+      "-r",
+      "300ms",
+      "-foe",
+      "true",
+      "-prof",
+      "gc"
+    ]
+  }
+}

@@ -51,3 +51,47 @@ With the same pool and payload sizes, workers continue to share the same instanc
 | 64 | 13.0 KiB |
 
 This table counts **the queues alone**. Each worker also has a Java thread and a native stack. Java heap and whole-process resident memory are separate measurements. The values on this page use the Mac mini M4 and HotSpot 27.0.1.1. [Main example](../examples/WorkerHandoff.java)
+
+### Memory with platform threads
+
+The benchmark holds the stock at 16 instances of 64 bytes. Each worker waits on an empty queue. Values are differences from the same process before the workers started, across four JVMs. RSS covers the whole process, including resident pages for the stacks and runtime. HotSpot reports a default stack size of 2 MiB per thread. RSS measures the pages that were resident in this idle test.
+
+| Workers | Heap change (KiB) | RSS change (MiB) |
+|---|---|---|
+| 0 | 1.17 | 0.02 |
+| 2 | 20.08 | 0.38 |
+| 16 | 27.02 | 1.91 |
+| 32 | 34.96 | 3.69 |
+| 64 | 50.84 | 7.40 |
+
+![Live Java heap for parked workers](charts/m4-worker-heap-en.svg)
+
+![Resident memory for parked workers](charts/m4-worker-rss-en.svg)
+
+[Raw worker measurements](../benchmarks/results-m4/supplements/worker-memory) · [Heap and RSS measurement runner](../benchmarks/m4_worker_memory.py)
+
+### Idle platform and virtual workers
+
+At 256 workers, RSS rises by **30.16 MiB** with platform threads and **3.03 MiB** with virtual threads. Virtual workers increase live Java heap more. At 4,096 virtual workers, RSS rises by **15.38 MiB**.
+
+Both worker types use the same 16-instance pool of 64 B payloads and wait on individual 16-reference inboxes. Each value is the median of four before-and-after differences. Java’s thread MXBean gives the platform thread count. A zero-worker control captures JVM measurement drift.
+
+| Type | Workers | Heap change (KiB) | RSS change (MiB) | Java platform threads after startup |
+|---|---|---|---|---|
+| Control | 0 | 9.24 | 0.04 | 6.0 |
+| Platform | 1 | 27.58 | 0.31 | 7.0 |
+| Virtual | 1 | 44.25 | 1.03 | 8.0 |
+| Platform | 16 | 35.02 | 1.92 | 22.0 |
+| Virtual | 16 | 90.75 | 1.48 | 11.5 |
+| Platform | 64 | 58.84 | 7.55 | 70.0 |
+| Virtual | 64 | 228.16 | 2.00 | 14.0 |
+| Platform | 256 | 153.98 | 30.16 | 262.0 |
+| Virtual | 256 | 764.14 | 3.03 | 16.0 |
+| Virtual | 1,024 | 2,939.69 | 6.70 | 17.0 |
+| Virtual | 4,096 | 11,086.52 | 15.38 | 17.0 |
+
+![Platform and virtual worker heap](charts/m4-virtual-worker-heap-en.svg)
+
+![Platform and virtual worker RSS](charts/m4-virtual-worker-rss-en.svg)
+
+[Raw data](../benchmarks/results-m4/supplements/virtual-worker-memory) · [Memory runner](../benchmarks/m4_virtual_worker_memory.py) · [Throughput under load](benchmarks-m4-pool.md#platform-and-virtual-worker-throughput)

@@ -75,21 +75,21 @@ public final class PoolExhaustion {
 
     private static void waitForReturn(ArrayBlockingQueue<Instance> stock, Instance pooled) throws Exception {
         Instance held = PoolCheckout.takeOrThrow(stock);
-        var nextCheckout = new FutureTask<Instance>(() -> PoolCheckout.takeOrWait(stock));
+        var nextCheckout = new FutureTask<Void>(() -> {
+            try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(stock))) {
+                if (checkout.get() != pooled)
+                    throw new AssertionError("takeOrWait() must obtain the returned instance");
+            }
+            return null;
+        });
         try {
             Thread.ofPlatform().daemon().start(nextCheckout);
         } finally {
             held.releaseReference();
         }
 
-        // The completed future hands the right from the waiting producer back to us.
-        Instance returned = nextCheckout.get(5, TimeUnit.SECONDS);
-        try {
-            if (returned != pooled)
-                throw new AssertionError("takeOrWait() must obtain the returned instance");
-        } finally {
-            returned.releaseReference();
-        }
+        // The waiting producer returns its own right before reporting completion.
+        nextCheckout.get(5, TimeUnit.SECONDS);
     }
 
     private static void scopeCheckout(ArrayBlockingQueue<Instance> stock, Instance pooled) {

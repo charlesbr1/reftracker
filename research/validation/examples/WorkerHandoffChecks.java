@@ -86,6 +86,22 @@ public final class WorkerHandoffChecks {
         if (WorkerHandoff.handoff(rejected, left) || stock.size() != 1)
             throw new AssertionError("Rejected handoff lost a right");
         left.remove().releaseReference();
+        verifyWorkerDrainsAfterFailure();
         System.out.println("Pool sharing, relay, rejected delivery and checked lookup passed.");
+    }
+
+    private static void verifyWorkerDrainsAfterFailure() throws InterruptedException {
+        var stock = new ArrayBlockingQueue<WorkerHandoff.WorkItem>(2);
+        var inbox = new ArrayBlockingQueue<WorkerHandoff.WorkItem>(2);
+        inbox.add(new WorkerHandoff.WorkItem(stock));
+        inbox.add(new WorkerHandoff.WorkItem(stock));
+        var failure = new IllegalArgumentException("Failed processing");
+        try {
+            WorkerHandoff.processBatch(inbox, 2, item -> { throw failure; });
+            throw new AssertionError("Missing worker failure");
+        } catch (IllegalArgumentException error) {
+            if (error != failure || !inbox.isEmpty() || stock.size() != 2)
+                throw new AssertionError("Worker did not return all accepted references", error);
+        }
     }
 }

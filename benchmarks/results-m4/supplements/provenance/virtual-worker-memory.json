@@ -1,0 +1,137 @@
+{
+  "configuration": {
+    "provenance": {
+      "source_sha256": "44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709",
+      "fixture_sha256": "0fa466ccde474ffa4dab69453fb95e4217487825427ba690b01eff8b647cb2f4",
+      "driver_sha256": "443425a23267f82084fc812d5938fbec5a180354fd1fc3b6e3ebece686e2f3f6",
+      "probe_helpers_sha256": "40e3bec43ab3ced835b373dae6b797f25454aed9eb0cb2ddcd1bda46caf8146c",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "performance_cores": 4,
+        "efficiency_cores": 6,
+        "memory_bytes": 17179869184,
+        "model": "Mac16,10",
+        "system": "Darwin",
+        "system_version": "27.0.1",
+        "system_build": "26A434",
+        "architecture": "arm64"
+      },
+      "java_version": "java 27.0.1.1 2026-11-17\nJava(TM) SE Runtime Environment (build 27.0.1.1+4-22)\nJava HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing)"
+    },
+    "cases": [
+      {
+        "kind": "control",
+        "workers": 0
+      },
+      {
+        "kind": "platform",
+        "workers": 1
+      },
+      {
+        "kind": "virtual",
+        "workers": 1
+      },
+      {
+        "kind": "platform",
+        "workers": 16
+      },
+      {
+        "kind": "virtual",
+        "workers": 16
+      },
+      {
+        "kind": "platform",
+        "workers": 64
+      },
+      {
+        "kind": "virtual",
+        "workers": 64
+      },
+      {
+        "kind": "platform",
+        "workers": 256
+      },
+      {
+        "kind": "virtual",
+        "workers": 256
+      },
+      {
+        "kind": "virtual",
+        "workers": 1024
+      },
+      {
+        "kind": "virtual",
+        "workers": 4096
+      }
+    ],
+    "rounds": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "seed": 47516,
+    "samples_per_phase": 5,
+    "jvm_args": [
+      "-Xms128m",
+      "-Xmx128m",
+      "-XX:+UseG1GC",
+      "-XX:-ExplicitGCInvokesConcurrent",
+      "-XX:-DisableExplicitGC"
+    ],
+    "stock": {
+      "stock_instances": 16,
+      "payload_bytes": 64,
+      "worker_mailbox_capacity": 16
+    }
+  },
+  "files": {
+    "1-control-0.json": "e58ca48d89cb1c3fd0e28eb50d627d6445e5276b853e01dbfb5abbd7f52930e0",
+    "1-platform-1.json": "592334f0bf3a40ba696cfc8105899d16ec034f06d696f5d46d1a60e39396bfb6",
+    "1-platform-16.json": "6cf99e69ac2f72e59a8ae68ff25f7961d1c08f421b863e72892d3b5ca923860c",
+    "1-platform-256.json": "35ee1e9bb0ca9f4de6fbff416eb0249a93db9fd6efa00a8303a878fe5c1941f3",
+    "1-platform-64.json": "96f484753791962f324abda5535c4288a35acd9be60371b9c4bf17dc75cedacf",
+    "1-virtual-1.json": "0e88fbcd8a7366f7a0a4c90b682db31fa600c0fbd3b5ae04353ffdb3435669ae",
+    "1-virtual-1024.json": "977186f5c9b4e87ff2c9b8d65fa56153666b88a3cf63210beff75ef4f41897fd",
+    "1-virtual-16.json": "f3aa77563dc7d38a06937f96a02aca2f3df3136b943dffb9961f462cc2dc9099",
+    "1-virtual-256.json": "105c9ae5d5aaabb97015fe610569352bcd64d40b3baac4e02f5d7678fccab9ae",
+    "1-virtual-4096.json": "ecb795cf84eae01258b4c2c0bc59e5bd5307af5ed2230a600c575d927db15a9a",
+    "1-virtual-64.json": "395ec18a8372ff46a9249b7f5abe6c23d375a02a561a365e1ad32f309c8a3054",
+    "2-control-0.json": "0e36b6255910cb1ba6a64524402b43ce3ba0651b6ba560ec8b19993635e6e582",
+    "2-platform-1.json": "ffecfcc6c37ad15c784c591206aaaf80b9ed9e29bd3ef0dcf4982e97533c1aea",
+    "2-platform-16.json": "f32c7d09b26d3782b76b807b88e955ceaf0e8dbdd9cfeb3bdc85f37962d5d1f9",
+    "2-platform-256.json": "d1658fb8cd8ac332bea4ef9f11958a831644ea678e60cd2566ce3fc4537c5ea6",
+    "2-platform-64.json": "13364c4683fc7bc1408f863dc055020cd26d4a80ff9140455f92d91ecc586834",
+    "2-virtual-1.json": "1cf0a7e9cb039e047d112bc5219697fec5beffe341801b12ae1390fa52f94095",
+    "2-virtual-1024.json": "1b1ec49a89cdaa18cb94b61188c16d617fafb28c2c06f47f76f3352e1a254285",
+    "2-virtual-16.json": "de2decc62ff836dacbec49a0ab73bd25907d784c61218a5c9667429efd31ac7e",
+    "2-virtual-256.json": "f9e6b695b28dbf76fbf2e35c16a36ba5695785d6a36d5f15299e79b20a093a1d",
+    "2-virtual-4096.json": "0e55650ad2f47a251996615c40cdab4e2d0ff1db4f9cb8a620968155c07948ee",
+    "2-virtual-64.json": "69db62a35fda0ddbfb7365b7ab1ea519b202b5ebf698f12173d2ff76367d73a4",
+    "3-control-0.json": "c0923cdabb45da2773755a3f9b7239301c4fb4dd857593e39b6416d24c00fc47",
+    "3-platform-1.json": "f46180da6d7f2165f2e86779ea901f2decbdd76a94dcfd6cd175329ef974f536",
+    "3-platform-16.json": "36ccf43b758fd8b77541087ed1245a18b950be8120cf686bc8cac7737e554af8",
+    "3-platform-256.json": "74429dc68d207fccefa32c46b5108fe78e93f997526ed724c7da703c0191a441",
+    "3-platform-64.json": "2817cfb21868fe62eb742766838f032c446ee547b1e95bdeaeaa2c83b518c124",
+    "3-virtual-1.json": "eab7514594fcbb98fb2392d93f9360da7ebd966f0b72e32a91b88edf1b041cdf",
+    "3-virtual-1024.json": "658d978a1f7f7e125cd14eb8aacd586609253baae3f57b96965fc79c7ad52742",
+    "3-virtual-16.json": "dbe56c34d0fc8f14f857acf96bafe763e5320293a33299a7db9aa9918a238aaa",
+    "3-virtual-256.json": "747977296f8c25f124d5df462f7780431a7d12e4d9b631e966da3b69db3abe0e",
+    "3-virtual-4096.json": "638942f2d356ac2155a7496ef7dc33be6894f561f98165dbfa255ae7d115e348",
+    "3-virtual-64.json": "180c7a3cc3de4e9bd1dda2f0dba261b41c00436469131b780ed40f431dc1bd05",
+    "4-control-0.json": "8948ff033022185e911226d2917afb1a10fa88a5c1c70e5ea165485b69912f4b",
+    "4-platform-1.json": "0347345cdf89b1f85935f4f2b13a492b21a8a2d2aa6361195b493e4395bf0931",
+    "4-platform-16.json": "d52f64a8baa266b6ff2b76c751c97f1eb03443a627b0224e95849032030bc164",
+    "4-platform-256.json": "c8122874814a365426811430d401f3f808cb7eca965b9465fb4112613b3d6ef5",
+    "4-platform-64.json": "1f038ed9c1236575bd59b0e36ed3cce13b07bc76be27eb450d07f503f1ba51a4",
+    "4-virtual-1.json": "2225f3c5ac66ac881f7137ab43fcb177b56250f20f58485b187fc65d6a706905",
+    "4-virtual-1024.json": "653bf1ebc786687629323acd86adc9f058b8659c22b9c2e6cb7bd6a552a4c99a",
+    "4-virtual-16.json": "eca2f333d53fd3434d3ffdec9bde1ea1ca3c623e65a24c2ebd71a1ab4735fbdb",
+    "4-virtual-256.json": "9704811fcd4d165066233e2e503ae034d1b387a0dffffb556ca5b2c24ef5eb78",
+    "4-virtual-4096.json": "cfd14e335fcd505c8670b0d32a911f8f00b7220f70557b2bb3c6dc9b3f2db1c3",
+    "4-virtual-64.json": "9100af2c7a43784063088f02ed725e27ccefa299e8819e334ded31111bbe8589",
+    "summary.csv": "d9e4e30616bd63dcf3843466619c9097a33a66743c360e28fe2ee1f1f8efde04"
+  },
+  "complete": true
+}

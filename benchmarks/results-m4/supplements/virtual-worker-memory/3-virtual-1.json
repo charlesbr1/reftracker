@@ -1,0 +1,52 @@
+{
+  "round": 3,
+  "kind": "virtual",
+  "workers": 1,
+  "stock_instances": 16,
+  "payload_bytes": 64,
+  "worker_mailbox_capacity": 16,
+  "baseline": {
+    "phase": "baseline",
+    "parked_workers": 0,
+    "live_heap_samples_bytes": [
+      1336760,
+      1337184,
+      1337184,
+      1337184,
+      1337184
+    ],
+    "jvm_platform_threads": 6,
+    "thread_stack_size_kib": 2048,
+    "thread_stack_size_origin": "DEFAULT",
+    "rss_samples_kib": [
+      53216,
+      54368,
+      54368,
+      54368,
+      54368
+    ]
+  },
+  "parked": {
+    "phase": "parked",
+    "parked_workers": 1,
+    "live_heap_samples_bytes": [
+      1382776,
+      1382496,
+      1382496,
+      1382496,
+      1382496
+    ],
+    "jvm_platform_threads": 8,
+    "thread_stack_size_kib": 2048,
+    "thread_stack_size_origin": "DEFAULT",
+    "rss_samples_kib": [
+      55440,
+      55440,
+      55440,
+      55440,
+      55440
+    ]
+  },
+  "live_heap_delta_bytes": 45312,
+  "rss_delta_kib": 1072
+}

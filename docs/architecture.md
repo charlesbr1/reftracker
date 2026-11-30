@@ -28,6 +28,8 @@ The application creates one `Inbox` for this producer-to-relay link. The inbox a
 
 The SPSC example uses four slots so multiple publications can be pending in a small array. `DEPTH` is a power of two so a bit mask maps each sequence number to a slot. When the ring fills, publication waits or returns a refusal. An application can choose a depth based on how many publications should be able to wait for the relay during a burst. The pool needs one instance per concurrent checkout, including any the slow reader still uses. Two rights on A still use one instance. The walkthrough uses two slots and two instances so slot reuse stays visible. [Memory measurements](footprint.md)
 
+In the M4 capacity sweep, four slots had the highest median at 64 B per message, **2.00 million completed messages/s**. Sixteen and 64 slots had overlapping ranges. With 4 KiB messages, the medians from two to 64 slots were within 1.1% of each other. One slot was slower in all four matched runs for both payloads. Four remains the example’s default. [Capacity sweep](benchmarks-m4-pool.md#spsc-ring-capacity)
+
 ## Handoff, slot reuse and recycling order
 
 | Term | In the walkthrough |

@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="604.8pt" height="262.44pt" viewBox="0 0 604.8 262.44" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <title>Pauses avec le même pool</title>
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:title>Pauses avec le même pool</dc:title>
+    <dc:description>Temps en pause (ms) · Tri croissant. Les barres donnent les médianes. Les traits donnent les extrêmes observés. Chaque panneau a sa propre échelle.</dc:description>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 262.44
+L 604.8 262.44
+L 604.8 0
+L 0 0
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 175.392 217.8
+L 526.176 217.8
+L 526.176 93.6
+L 175.392 93.6
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1">
+      <path d="M 175.392 217.8
+L 175.392 93.6
+" clip-path="url(#pbe504d0aaf)" style="fill: none; stroke: #d5e3e8; stroke-width: 0.7; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_2"/>
+     <g id="text_1">
+      <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #435d6b" x="175.392" y="228.637891" transform="rotate(-0 175.392 228.637891)">0</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_3">
+      <path d="M 342.432 217.8
+L 342.432 93.6
+" clip-path="url(#pbe504d0aaf)" style="fill: none; stroke: #d5e3e8; stroke-width: 0.7; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_4"/>
+     <g id="text_2">
+      <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #435d6b" x="342.432" y="228.637891" transform="rotate(-0 342.432 228.637891)">378</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_5">
+      <path d="M 509.472 217.8
+L 509.472 93.6
+" clip-path="url(#pbe504d0aaf)" style="fill: none; stroke: #d5e3e8; stroke-width: 0.7; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_6"/>
+     <g id="text_3">
+      <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #435d6b" x="509.472" y="228.637891" transform="rotate(-0 509.472 228.637891)">756</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_7"/>
+     <g id="text_4">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="169.392" y="121.055971" transform="rotate(-0 169.392 121.055971)">Netty</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_8"/>
+     <g id="text_5">
+      <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #0c7065" x="169.392" y="160.484933" transform="rotate(-0 169.392 160.484933)">RefTracker</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_9"/>
+     <g id="text_6">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="169.392" y="199.913504" transform="rotate(-0 169.392 199.913504)">Neuf + GC</text>
+     </g>
+    </g>
+   </g>
+   <g id="patch_3">
+    <path d="M 175.392 105.822857
+L 175.392 105.822857
+L 175.392 128.691429
+L 175.392 128.691429
+z
+" clip-path="url(#pbe504d0aaf)" style="fill: #7292aa"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 175.392 145.251429
+L 175.392 145.251429
+L 175.392 168.12
+L 175.392 168.12
+z
+" clip-path="url(#pbe504d0aaf)" style="fill: #0c7065"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 175.392 184.68
+L 501.362018 184.68
+L 501.362018 207.548571
+L 175.392 207.548571
+z
+" clip-path="url(#pbe504d0aaf)" style="fill: #7292aa"/>
+   </g>
+   <g id="line2d_10">
+    <path d="M 175.392 217.8
+L 175.392 93.6
+" clip-path="url(#pbe504d0aaf)" style="fill: none; stroke: #acbfca; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #183343" x="534.9456" y="119.595033" transform="rotate(-0 534.9456 119.595033)">0</text>
+   </g>
+   <g id="text_8">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #0c7065" x="534.9456" y="159.023605" transform="rotate(-0 534.9456 159.023605)">0</text>
+   </g>
+   <g id="LineCollection_1">
+    <path d="M 497.874384 196.114286
+L 509.472 196.114286
+" clip-path="url(#pbe504d0aaf)" style="fill: none; stroke: #183343"/>
+   </g>
+   <g id="LineCollection_2">
+    <path d="M 497.874384 191.777143
+L 497.874384 200.451429
+" clip-path="url(#pbe504d0aaf)" style="fill: none; stroke: #183343"/>
+    <path d="M 509.472 191.777143
+L 509.472 200.451429
+" clip-path="url(#pbe504d0aaf)" style="fill: none; stroke: #183343"/>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #183343" x="534.9456" y="198.452176" transform="rotate(-0 534.9456 198.452176)">737,86</text>
+   </g>
+   <g id="text_10">
+    <text style="font-weight: 700; font-size: 12px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #183343" x="175.392" y="85.6" transform="rotate(-0 175.392 85.6)">Serial · Tas de 32 Mio · Automatique</text>
+   </g>
+  </g>
+  <g id="text_11">
+   <text style="font-weight: 700; font-size: 20px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #183343" x="18.144" y="39.756875" transform="rotate(-0 18.144 39.756875)">Pauses avec le même pool</text>
+  </g>
+  <g id="text_12">
+   <text style="font-size: 11px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #435d6b" x="18.144" y="63.798281" transform="rotate(-0 18.144 63.798281)">Temps en pause (ms) · Tri croissant</text>
+  </g>
+  <g id="text_13">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #435d6b" x="18.144" y="248.04" transform="rotate(-0 18.144 248.04)">Les barres donnent les médianes. Les traits donnent les extrêmes observés. Chaque panneau a sa propre échelle.</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pbe504d0aaf">
+   <rect x="175.392" y="93.6" width="350.784" height="124.2"/>
+  </clipPath>
+ </defs>
+</svg>

@@ -242,6 +242,6 @@ sh scripts/check.sh
 
 For browsable API documentation, run `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-Lean proves properties of the counter, overflow, admission, retirement and reuse in abstract models. The mapping to Java and the Java Memory Model is reviewed manually. [Proofs and verification](docs/verification.md)
+Lean replays the compiled tracker and checks key matching, bulk reference counts, retirement branches and bounds on atomic operations. The delayed-lookup proof covers same-cell reuse under explicit synchronization-order assumptions. Whole-program correctness under the Java Memory Model remains open. [Bytecode proofs and scope](research/bridge/README.md) · [Proofs and verification](docs/verification.md)
 
 [MIT License](LICENSE)

@@ -155,19 +155,35 @@ Si l’analyse de la trame 12 traîne, la trame 13 peut déjà revenir à son st
 
 Le producteur publie dans un **Disruptor à quatre cases**. Le worker de l’anneau confie un calcul sur la trame à un thread plus lent, lit encore un octet après l’envoi et passe à la suite. Pour la première tâche de chaque fenêtre de 16, le banc attend que le producteur ait réutilisé sa case avant d’autoriser la lecture retardée. Les cinq variantes doivent retrouver la bonne séquence et la bonne somme des octets.
 
-![Débit des tâches asynchrones terminées](docs/charts/slow-throughput-fr.svg)
+![Débit mesuré de 64 octets à 1 Kio](docs/charts/slow-small-fr.svg)
+
+À 64 octets, les trames neuves avec GC atteignent **1,72 million de messages/s**, contre **0,66 million** avec RefTracker. Elles sont devant dans chacune des quatre rondes. À ces tailles, un pool peut coûter plus cher que l’allocation qu’il évite.
+
+![Débit mesuré de 4 à 64 Kio](docs/charts/slow-medium-fr.svg)
 
 À **1 Mio par trame**, RefTracker termine **2 388 messages/s**, Netty **2 408**, Disruptor copiant vers un tampon préalloué **2 402**, Disruptor allouant une copie neuve **2 346**, et les objets neufs partagés via le GC **2 321**. À cette taille, le sens de chaque écart avec RefTracker a changé selon la ronde. RefTracker et Netty évitent tous deux de copier la trame entière et d’allouer un autre tableau. Au débit mesuré, la copie neuve duplique environ 2,3 Gio de données par seconde. Le témoin GC évite lui aussi la copie, mais alloue un tableau neuf à chaque publication.
 
 ![Débit en messages par seconde pour cinq variantes, de 128 Kio à 1 Mio, et écart relatif à RefTracker](docs/charts/slow-large-fr.svg)
 
-Les mesures de débit, de GC et de mémoire ci-dessous précèdent l’ajout des id numériques. Les mesures de prise par id portent sur les deux surcharges actuelles.
+Le balayage initial des douze tailles et les relevés mémoire correspondants précèdent les id numériques. Les deux essais ci-dessous utilisent le tracker actuel.
 
 **Pour la mémoire, la différence vient des tableaux qui restent vivants.** À 1 Mio avec 16 tâches en attente, RefTracker et Netty occupent environ 34 Mio de tas Java, contre 42 Mio pour les deux variantes à copie. Après restitution, RefTracker conserve 33,7 Mio pour réemploi et le témoin GC redescend à 1,7 Mio. Au même instant, leurs processus occupent environ 77 et 119 Mio de RAM résidente respectivement. Ce sont deux mesures différentes sur les mêmes JVM.
 
 Mesures sur MacBook Air M2 (4 cœurs performance + 4 efficacité, 16 Gio), macOS arm64, HotSpot 27.0.1.1 et G1. **12 tailles de 64 octets à 1 Mio**, quatre JVM de débit indépendantes par taille et par mode. Les tableaux précisent le coût d’allocation et distinguent la copie neuve de la copie préallouée. [Résultats, protocole et reproduction](docs/async-handoff.fr.md)
 
 Pour une **diffusion fixe** où les lecteurs finissent dans l’anneau, Disruptor peut réutiliser directement ses cases. L’essai antérieur à trois lecteurs mesurait, à 64 octets, 9,20 M messages/s pour l’anneau seul, 6,11 M/s avec RefTracker et 9,04 M/s pour les trames neuves confiées au GC. [Benchmark à destinataires fixes](docs/benchmarks.fr.md)
+
+## Quand le coût du GC devient visible
+
+Sur le même pipeline, avec des trames de **512 Kio** et un **tas G1 de 64 Mio**, RefTracker termine **4 803 messages/s** contre **4 334** avec des trames neuves. Le p99 du temps nécessaire pour terminer un lot de 16 est de **3,85 ms** avec le pool et **5,43 ms** avec les trames neuves. L’écart va dans le même sens dans les quatre rondes. JFR observe une pause globale pendant **8 160 des 8 192 lots** avec des trames neuves, contre **aucun lot** avec le pool. Ces pauses occupent **4,79 %** du temps écoulé de la variante neuve. L’allocation et l’initialisation des tableaux contribuent aussi au coût du chemin neuf.
+
+Avec un tas de **256 Mio**, les p99 se rapprochent (3,90 et 4,20 ms). À **1 Kio** avec le tas de 64 Mio, le neuf garde l’avantage en débit (1,08 contre 1,02 million de messages/s). Le tas, la taille de trame et le nombre de messages en vol comptent pour reproduire ces résultats. [Mesures par taille et par tas](docs/async-handoff.fr.md#quand-g1-suspend-un-lot)
+
+## Un pool de StringBuilder pour deux lecteurs
+
+Un producteur formate un enregistrement texte. Un worker lit le symbole, l’autre calcule la somme de contrôle du texte entier. Avec un corps de **32 caractères ASCII**, la concaténation Java `+` atteint **17,47 M messages/s** et alloue **96 octets/message**. Le pool de builders avec RefTracker atteint **4,86 M/s** et alloue **5,74 octets/message** sur le chemin complet. Pour ce petit message, conserver la simplicité d’une `String` immuable donne aussi un meilleur débit.
+
+Avec un corps de **16 384 caractères**, le pool traite **184 191 messages/s** pour **0,13 octet alloué/message**. Un builder local réutilisé dont on envoie le `toString()` atteint **185 890 messages/s** pour **16 448 octets/message**. Les débits sont proches et le pool évite de créer une copie immuable par envoi. Dans cette topologie à deux lecteurs fixes, un builder par case, réutilisé après leur passage, atteint **187 026 messages/s**. Le droit RefTracker devient intéressant si un autre worker peut conserver le texte après la libération de la case. [Les cinq variantes, les trois tailles et les collectes](docs/async-handoff.fr.md#partager-un-enregistrement-texte)
 
 ## Compiler et vérifier
 

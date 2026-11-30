@@ -9,15 +9,16 @@ from statistics import mean, median
 import matplotlib
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
-from matplotlib.ticker import FuncFormatter
 from slow import MODES, SIZES
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "benchmarks/results-slow"
-LARGE = SIZES[-4:]
+GROUPS = (
+    ("small", SIZES[:4], "Measured throughput for small frames", "Débit mesuré sur les petites trames"),
+    ("medium", SIZES[4:8], "Measured throughput for mid-sized frames", "Débit mesuré sur les trames intermédiaires"),
+    ("large", SIZES[8:], "Measured throughput for large frames", "Débit mesuré sur les grandes trames"),
+)
 COLORS = {"tracked":"#0c7065", "netty":"#5163a5", "gc":"#a34f27", "copy":"#ae4281", "pooledCopy":"#507734"}
-MARKERS = {"tracked":"o", "netty":"s", "gc":"D", "copy":"^", "pooledCopy":"v"}
-LINES = {"tracked":"-", "netty":"--", "gc":":", "copy":"-.", "pooledCopy":(0,(5,2))}
 ORDER = ("tracked","netty","gc","pooledCopy","copy")
 NAMES = {
     "en":{"tracked":"RefTracker","netty":"Netty","gc":"Fresh + GC","pooledCopy":"Pooled copy","copy":"Fresh copy"},
@@ -59,10 +60,10 @@ def fmt(x,lang,digits=1):
     return s if lang == "en" else s.replace(","," ").replace(".",",")
 
 
-def label(s,lang,compact=False):
-    if s == 1048576: return "1M" if compact else ("1 MiB" if lang=="en" else "1 Mio")
-    if s >= 1024: return str(s//1024) + ("K" if compact else " KiB" if lang=="en" else " Kio")
-    return str(s) + ("" if compact else " B" if lang=="en" else " o")
+def label(size, lang):
+    if size == 1048576: return "1 MiB" if lang == "en" else "1 Mio"
+    if size >= 1024: return str(size // 1024) + (" KiB" if lang == "en" else " Kio")
+    return str(size) + (" B" if lang == "en" else " o")
 
 
 def rate(points,size,mode):
@@ -76,43 +77,17 @@ def finish(fig,name,lang):
     plt.close(fig)
 
 
-def throughput_plot(points,lang):
-    fr = lang == "fr"
-    fig,ax = plt.subplots(figsize=(10.8,4.8))
-    fig.subplots_adjust(left=.09,right=.96,top=.77,bottom=.25)
-    fig.text(.03,.91,"Débit avec une tâche en retard" if fr else "Throughput with a delayed reader",
-             fontsize=19,weight="bold")
-    fig.text(.03,.837,"Milliers de messages terminés/s · transport identique · médiane de quatre JVM par point" if fr else
-             "Thousand completed messages/s · same transport · median of four JVM forks per point",
-             fontsize=10,color="#48646c")
-    for m in ORDER:
-        ax.plot(SIZES,[rate(points,s,m)/1000 for s in SIZES],color=COLORS[m],marker=MARKERS[m],
-                linestyle=LINES[m],markersize=4,linewidth=2 if m=="tracked" else 1.55,
-                alpha=.98,label=NAMES[lang][m],zorder=4 if m=="tracked" else 3)
-    ax.set_xscale("log",base=2)
-    ax.set_yscale("log")
-    ax.yaxis.set_major_formatter(FuncFormatter(lambda v,_:fmt(v,lang,0)))
-    ax.set_xticks(SIZES,[label(s,lang,True) for s in SIZES])
-    ax.minorticks_off()
-    ax.grid(axis="y",color="#d9e4e5")
-    ax.tick_params(length=0,pad=6)
-    ax.set_xlabel("Taille utile (K = Kio, M = Mio) · échelles logarithmiques" if fr else
-                  "Payload size (K = KiB, M = MiB) · logarithmic axes",labelpad=8)
-    ax.legend(loc="upper center",bbox_to_anchor=(.5,-.28),ncol=5,frameon=False,fontsize=9,columnspacing=1.7)
-    finish(fig,"throughput",lang)
-
-
-def large_plot(points, lang):
+def throughput_bars(points, lang, name, sizes, title):
     fr = lang == "fr"
     fig, axes = plt.subplots(2, 2, figsize=(12, 6.65))
     fig.subplots_adjust(left=.135, right=.91, top=.765, bottom=.13, wspace=.86, hspace=.66)
-    fig.text(.03, .94, "Débit mesuré sur les grandes trames" if fr else "Measured throughput for large frames",
+    fig.text(.03, .94, title,
              fontsize=20, weight="bold")
     fig.text(.03, .883, "Messages terminés par seconde · médiane de quatre JVM par variante" if fr else
              "Completed messages per second · median of four JVM forks per implementation",
              fontsize=12, color="#48646c")
 
-    for ax, size in zip(axes.flat, LARGE):
+    for ax, size in zip(axes.flat, sizes):
         values = [rate(points, size, mode) for mode in ORDER]
         reference = rate(points, size, "tracked")
         peak = max(values)
@@ -143,7 +118,7 @@ def large_plot(points, lang):
     fig.text(.03, .035, "Écart entre médianes par rapport à RefTracker · échelle propre à chaque taille, depuis zéro" if fr else
              "Differences compare medians with RefTracker · each size has its own scale starting at zero",
              fontsize=10, color="#48646c")
-    finish(fig, "large", lang)
+    finish(fig, name, lang)
 
 
 def tables(points,lang):
@@ -158,13 +133,61 @@ def tables(points,lang):
     return "\n".join(lines),"\n".join(alloc)
 
 
+def allocation_tables(lang):
+    fr = lang == "fr"
+    with (RESULTS/"gc-windows.csv").open() as file:
+        windows = list(csv.DictReader(file))
+    with (RESULTS/"text-fanout.csv").open() as file:
+        text = list(csv.DictReader(file))
+
+    def trials(rows, **criteria):
+        matches = [row for row in rows if all(row[key] == str(value) for key, value in criteria.items())]
+        assert sorted(int(row["round"]) for row in matches) == [1, 2, 3, 4]
+        return matches
+
+    def typical(rows, field):
+        return median(float(row[field]) for row in rows)
+
+    g = ["| Trame | Tas | Mode | Messages/s | p99 du lot (ms) | Lots avec pause | Temps écoulé en pause¹ |" if fr else
+         "| Frame | Heap | Mode | Messages/s | Batch p99 (ms) | Batches with a pause | Elapsed time in pauses¹ |",
+         "|---|---:|---|---:|---:|---:|---:|"]
+    for size in (1024, 524288):
+        for heap in (64, 256):
+            for mode in ("tracked", "gc"):
+                group = trials(windows, bytes=size, heap_mib=heap, mode=mode)
+                affected = 100 * sum(int(x["paused_windows"]) for x in group) / sum(int(x["windows"]) for x in group)
+                paused = 100 * sum(int(x["pause_overlap_ns"]) for x in group) / sum(int(x["elapsed_ns"]) for x in group)
+                values = [label(size, lang), str(heap) + (" Mio" if fr else " MiB"), NAMES[lang][mode],
+                          fmt(typical(group, "messages_per_s"), lang, 0), fmt(typical(group, "p99_ns") / 1e6, lang, 3),
+                          fmt(affected, lang, 2) + " %", fmt(paused, lang, 2) + " %"]
+                g.append("| " + " | ".join(values) + " |")
+
+    t = ["| Corps (caractères) | Construction et partage | Messages/s | Octets alloués/message | Collectes G1 par JVM² |" if fr else
+         "| Body (characters) | Formatting and sharing | Messages/s | Allocated B/message | G1 collections per fork² |",
+         "|---:|---|---:|---:|---:|"]
+    modes = (("pooledBuilder", "RefTracker + builder"), ("scratchString", "Builder local → String" if fr else "Local builder → String"),
+             ("concat", "String (+)"), ("freshBuilder", "Builder neuf partagé" if fr else "Fresh shared builder"),
+             ("slotBuilder", "Builder par case" if fr else "Builder per slot"))
+    for size in (32, 1024, 16384):
+        for mode, name in modes:
+            group = trials(text, body_chars=size, mode=mode)
+            counts = [int(float(x["collections"])) for x in group]
+            values = [fmt(size, lang, 0), name, fmt(typical(group, "messages_per_s"), lang, 0),
+                      fmt(typical(group, "bytes_per_message"), lang, 2),
+                      str(min(counts)) if min(counts) == max(counts) else f"{min(counts)}–{max(counts)}"]
+            t.append("| " + " | ".join(values) + " |")
+    return "\n".join(g), "\n".join(t)
+
+
 def main():
     points=observations()
     for lang in ("en","fr"):
-        throughput_plot(points,lang)
-        large_plot(points,lang)
+        for name, sizes, english, french in GROUPS:
+            throughput_bars(points, lang, name, sizes, french if lang == "fr" else english)
         speed,alloc=tables(points,lang)
         doc=(ROOT/f"benchmarks/async.{lang}.in").read_text().replace("{{SPEED}}",speed).replace("{{ALLOC}}",alloc)
+        windows, text = allocation_tables(lang)
+        doc = doc.replace("{{GC_WINDOWS}}", windows).replace("{{TEXT_FANOUT}}", text)
         (ROOT/("docs/async-handoff.md" if lang=="en" else "docs/async-handoff.fr.md")).write_text(doc)
 
 

@@ -23,7 +23,7 @@ Les deux compteurs emploient le même stock `ArrayBlockingQueue`. Les cinq modes
 
 ## Débit des tâches terminées
 
-Milliers de messages terminés par seconde. Chaque cellule indique la médiane des quatre moyennes par JVM. Les barres des grandes trames indiquent le débit absolu en messages/s. La colonne « Écart » compare la médiane de chaque variante à celle de RefTracker pour la même taille.
+Milliers de messages terminés par seconde. Chaque cellule indique la médiane des quatre moyennes par JVM. Les barres des douze tailles indiquent le débit absolu en messages/s. La colonne « Écart » compare la médiane de chaque variante à celle de RefTracker pour la même taille.
 
 Si l’on compare les variantes ronde par ronde à 1 Mio, les écarts médians appariés de RefTracker sont de −0,3 % face à Netty, −0,6 % face à la copie réutilisée, +1,8 % face à la copie neuve et +2,6 % face au GC. Le sens de chacun de ces écarts change selon la ronde. Le partage évite bien une copie entière, sans vainqueur constant en débit à cette taille.
 
@@ -42,7 +42,9 @@ Si l’on compare les variantes ronde par ronde à 1 Mio, les écarts médians a
 | 512 Kio | 4,81 | 4,83 | 4,54 | 4,59 | 4,64 |
 | 1 Mio | 2,39 | 2,41 | 2,32 | 2,40 | 2,35 |
 
-![Débit pour douze tailles de trame](charts/slow-throughput-fr.svg)
+![Débit mesuré de 64 octets à 1 Kio](charts/slow-small-fr.svg)
+
+![Débit mesuré de 4 à 64 Kio](charts/slow-medium-fr.svg)
 
 ![Débit en messages par seconde pour cinq variantes, de 128 Kio à 1 Mio, et écart relatif à RefTracker](charts/slow-large-fr.svg)
 
@@ -67,6 +69,55 @@ Octets par traitement terminé, mesurés par le profileur GC de JMH. Les deux va
 
 À 1 Mio, le profileur GC de JMH a relevé **0 collecte** avec RefTracker dans chacune des quatre JVM. Avec des trames neuves, il a relevé **58, 58, 59 et 60 collectes**, pour respectivement **27, 23, 26 et 24 ms** de temps de collecte cumulé. Chaque JVM a fourni quatre intervalles de mesure de 300 ms après échauffement. Ces compteurs ne mesurent ni toute la consommation CPU du GC ni la latence individuelle des messages. [Observations brutes du GC](../benchmarks/results-slow/jmh.jsonl.gz)
 
+## Quand G1 suspend un lot
+
+Cet essai utilise la version actuelle du tracker avec le même producteur, le même relais, le même lecteur retardé, les mêmes contrôles et les mêmes lots de 16 trames. Un événement Java Flight Recorder couvre chaque lot depuis l’instant précédant le premier emprunt ou la première allocation jusqu’à la fin des 16 traitements. Les deux variantes ont la même taille de tas G1. Chaque lot porte un index et utilise la même horloge que les événements de pause globale `jdk.GCPhasePause`. Aucune collecte forcée. Chaque JVM s’échauffe pendant 1,5 s, puis mesure 32 768 lots à 1 Kio ou 2 048 lots à 512 Kio. Quatre rondes appariées alternent l’ordre des deux variantes. On teste une petite charge utile et une charge proche du seuil des gros objets de G1, avec des tas de 64 et 256 Mio. Dans les deux configurations, G1 choisit des régions de 1 Mio. Avec son en-tête, un tableau de 512 Kio dépasse la moitié d’une région et suit le chemin d’allocation des gros objets de G1. [Régions et gros objets dans G1](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
+
+| Trame | Tas | Mode | Messages/s | p99 du lot (ms) | Lots avec pause | Temps écoulé en pause¹ |
+|---|---:|---|---:|---:|---:|---:|
+| 1 Kio | 64 Mio | RefTracker | 1 022 750 | 0,029 | 0,00 % | 0,00 % |
+| 1 Kio | 64 Mio | Neuf + GC | 1 082 081 | 0,029 | 0,04 % | 0,49 % |
+| 1 Kio | 256 Mio | RefTracker | 990 501 | 0,031 | 0,00 % | 0,00 % |
+| 1 Kio | 256 Mio | Neuf + GC | 1 081 800 | 0,028 | 0,01 % | 0,72 % |
+| 512 Kio | 64 Mio | RefTracker | 4 803 | 3,853 | 0,00 % | 0,00 % |
+| 512 Kio | 64 Mio | Neuf + GC | 4 334 | 5,429 | 99,61 % | 4,79 % |
+| 512 Kio | 256 Mio | RefTracker | 4 830 | 3,897 | 0,00 % | 0,00 % |
+| 512 Kio | 256 Mio | Neuf + GC | 4 590 | 4,200 | 15,39 % | 1,95 % |
+
+¹ Le débit et le p99 par lot sont les médianes des quatre statistiques par JVM. Les deux pourcentages de pauses agrègent les quatre JVM. Le temps en pause additionne la partie des pauses globales qui recoupe les lots mesurés et la rapporte à la durée totale. Le p99 comprend l’attente et le traitement de 16 messages. Le producteur attend la fin du lot avant de relancer le suivant. Un message isolé ou une source à cadence imposée aurait une autre distribution de latence. L’écart de débit inclut aussi l’allocation, l’initialisation, l’accès au pool et le comptage des droits. [Statistiques par JVM](../benchmarks/results-slow/gc-windows.csv) · [Durées et recouvrements de tous les lots (gzip)](../benchmarks/results-slow/gc-windows.csv.gz) · [Banc JFR](../benchmarks/GcWindows.java)
+
+## Partager un enregistrement texte
+
+Un producteur assemble `sym=MSFT|seq=123|body=…` en faisant varier le symbole et le numéro de séquence. Le corps est une chaîne ASCII existante. Un worker lit le champ de routage, l’autre calcule la somme de contrôle du texte entier et vérifie une valeur obtenue indépendamment. Le producteur peut publier 16 enregistrements, puis attend les deux lecteurs. Les cinq variantes construisent et transmettent le même contenu. La taille annoncée exclut l’en-tête.
+
+- **RefTracker + builder** emprunte un des 16 builders prédimensionnés. Chaque lecteur a un droit et le dernier retour remet le builder au stock.
+- **Builder local → String** réutilise un seul builder côté producteur et transmet aux deux lecteurs sa copie immuable créée par `toString()`.
+- **String (+)** concatène les champs en une seule expression Java, avec un numéro de séquence calculé à l’exécution.
+- **Builder neuf partagé** alloue un builder prédimensionné par enregistrement et le partage en lecture seule, sans copie en chaîne.
+- **Builder par case** réutilise les 16 builders dès que la barrière de fin de lot confirme que les deux lecteurs ont terminé. Dans cette topologie fixe, le comptage des droits est facultatif.
+
+| Corps (caractères) | Construction et partage | Messages/s | Octets alloués/message | Collectes G1 par JVM² |
+|---:|---|---:|---:|---:|
+| 32 | RefTracker + builder | 4 862 373 | 5,74 | 1 |
+| 32 | Builder local → String | 15 757 013 | 96,00 | 22–26 |
+| 32 | String (+) | 17 471 008 | 96,00 | 24–28 |
+| 32 | Builder neuf partagé | 13 670 071 | 104,00 | 16–27 |
+| 32 | Builder par case | 18 186 609 | 0,00 | 0 |
+| 1 024 | RefTracker + builder | 2 189 055 | 0,53 | 0 |
+| 1 024 | Builder local → String | 2 690 465 | 1 088,01 | 44–47 |
+| 1 024 | String (+) | 2 684 696 | 1 088,01 | 41–47 |
+| 1 024 | Builder neuf partagé | 2 713 262 | 1 096,01 | 44–46 |
+| 1 024 | Builder par case | 2 826 803 | 0,01 | 0 |
+| 16 384 | RefTracker + builder | 184 191 | 0,13 | 0 |
+| 16 384 | Builder local → String | 185 890 | 16 448,11 | 47–48 |
+| 16 384 | String (+) | 180 152 | 16 448,12 | 45–48 |
+| 16 384 | Builder neuf partagé | 184 391 | 16 456,11 | 47–48 |
+| 16 384 | Builder par case | 187 026 | 0,11 | 0 |
+
+² Quatre JVM JMH indépendantes par cellule, sur le même M2 et HotSpot 27.0.1.1, avec un tas G1 fixe de 128 Mio. Chaque JVM exécute trois échauffements de 250 ms puis quatre mesures de 300 ms. Le tableau donne le débit et l’allocation médians entre JVM, ainsi que l’étendue du nombre de collectes sur les intervalles mesurés. Le profilage inclut un coût fixe du harnais amorti. Les coûts de formatage et de copie du JDK varient selon la construction choisie. [Les 60 essais](../benchmarks/results-slow/text-fanout.csv) · [Banc texte](../benchmarks/TextFanout.java)
+
+Pour les variantes mutables, seul le producteur écrit avant la publication via le canal synchronisé. Les deux workers se limitent ensuite à la lecture. Le producteur suivant attend leur dernière lecture avant d’effacer le builder. Si le destinataire exige une `String` ou conserve le texte sans détenir de droit, il faut une copie immuable. RefTracker présente un intérêt lorsque les lecteurs peuvent déléguer leur travail ou terminer indépendamment de la case de transport.
+
 ## Quand la mémoire change le choix
 
 À **1 Mio**, avec **16 tâches retenues** et tous les droits du relais déjà rendus, la JVM indique environ **34 Mio** de tas occupé pour RefTracker et Netty, et **42 Mio** pour les deux stratégies de copie. Les quatre tableaux sources de l’anneau expliquent la charge utile vivante supplémentaire de la copie. Après vidage complet, le témoin GC revient à **1,7 Mio** de tas occupé, tandis que RefTracker garde **33,7 Mio** pour réemploi. G1 utilise ici des régions de 1 Mio. Un tableau de 1 Mio avec son en-tête occupe deux régions, ce qui explique que seize tableaux puissent représenter environ 32 Mio dans la comptabilité du tas. [G1 et les grands objets](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
@@ -83,6 +134,8 @@ La campagne de débit compte 240 JVM lancées successivement. Chaque JVM fait tr
 export JAVA_HOME=/chemin/vers/un/jdk/complet
 python3 benchmarks/slow.py throughput --out build/slow-run
 python3 benchmarks/slow.py memory --out build/slow-memory
+python3 benchmarks/gc_windows.py --out build/gc-windows
+python3 benchmarks/text_fanout.py --out build/text-fanout.csv
 # Short run for the four largest sizes
 python3 benchmarks/slow.py throughput --sizes 131072 262144 524288 1048576 --rounds 1 --out build/large-smoke
 ```

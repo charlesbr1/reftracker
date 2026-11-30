@@ -155,19 +155,35 @@ For example, if analysis of frame 12 is slow, frame 13 can go straight back to i
 
 A producer publishes frames through a **four-slot Disruptor**. The ring worker delegates a full-frame calculation to a slower thread, reads one byte after the handoff, then moves on. For the first task in every window of 16, the benchmark waits until the producer has reused its original ring slot before allowing the delayed read. All five implementations must still deliver the right sequence and checksum.
 
-![Completed asynchronous tasks per second](docs/charts/slow-throughput-en.svg)
+![Measured throughput from 64 B to 1 KiB](docs/charts/slow-small-en.svg)
+
+At 64 B, fresh GC-managed frames reach **1.72 million messages/s**, compared with **0.66 million** for RefTracker. Fresh frames finished ahead in all four rounds. For small messages, the pool can cost more than the allocation it saves.
+
+![Measured throughput from 4 to 64 KiB](docs/charts/slow-medium-en.svg)
 
 At **1 MiB per frame**, RefTracker completed **2,388 messages/s**, Netty **2,408**, Disruptor copying into a preallocated buffer **2,402**, Disruptor allocating a new copy **2,346**, and fresh objects shared through GC **2,321**. Each comparison with RefTracker changed direction across the four rounds. Both RefTracker and Netty avoid a full payload copy and a new payload allocation. At its measured throughput, fresh copying duplicates about 2.3 GiB of payload each second. The GC-only handoff also avoids copying, but allocates a new array per publication.
 
 ![Completed messages per second for five implementations from 128 KiB to 1 MiB, with differences relative to RefTracker](docs/charts/slow-large-en.svg)
 
-The throughput, GC and memory figures for pooled delivery predate numeric ids. The checked-id benchmark measures both current overloads.
+The original twelve-size sweep and its memory readings predate numeric ids. The two experiments below use the current tracker.
 
 **Memory comes down to what stays live.** At 1 MiB with 16 pending tasks, RefTracker and Netty occupied about 34 MiB of Java heap, compared with 42 MiB for either copy strategy. After all returns, RefTracker kept 33.7 MiB ready for reuse and the GC-only case fell to 1.7 MiB. At that same checkpoint their whole-process RSS was about 77 and 119 MiB respectively. Those are two different measurements of the same JVMs.
 
 Measured on a MacBook Air M2 (4 performance + 4 efficiency cores, 16 GiB), macOS arm64, HotSpot 27.0.1.1 and G1. **12 sizes from 64 B to 1 MiB**, four independent throughput forks per size and mode. The tables include the allocation cost and both fresh and preallocated copy baselines. [Results, method and reproduction](docs/async-handoff.md)
 
 For a **fixed fan-out** where all readers finish inside the ring, Disruptor can reuse its own slots directly. The earlier three-reader experiment measured 9.20 M messages/s for the native ring, 6.11 M/s with RefTracker and 9.04 M/s for fresh GC frames at 64 B. [Fixed fan-out benchmark](docs/benchmarks.md)
+
+## When GC costs show up
+
+On the same pipeline, with **512 KiB frames** and a **64 MiB G1 heap**, RefTracker completes **4,803 messages/s** and fresh frames **4,334**. The p99 time to complete a batch of 16 is **3.85 ms** with the pool and **5.43 ms** with fresh frames. The direction holds in all four paired rounds. JFR records a stop-the-world pause during **8,160 of 8,192 batches** with fresh frames and **none** with the pool. Those pauses cover **4.79%** of elapsed time in the allocating mode. Allocation and array initialization also contribute to the fresh path’s cost.
+
+With a **256 MiB** heap the p99s move closer (3.90 and 4.20 ms). At **1 KiB** on the 64 MiB heap, fresh frames still lead in throughput (1.08 vs. 1.02 million messages/s). Heap size, frame size and the in-flight window matter when reproducing the comparison. [Results by payload and heap](docs/async-handoff.md#when-g1-pauses-a-batch)
+
+## A StringBuilder pool for two readers
+
+A producer formats a text record. One worker reads the symbol, the other checksums the whole text. With a **32-character ASCII body**, Java `+` concatenation reaches **17.47 M messages/s** and allocates **96 bytes/message**. The RefTracker builder pool reaches **4.86 M/s** and allocates **5.74 bytes/message** across the complete path. For this short record, an immutable `String` is simpler to hand off and gives higher throughput.
+
+With a **16,384-character body**, the pool handles **184,191 messages/s** at **0.13 allocated bytes/message**. Reusing a producer-local builder and sending its `toString()` yields **185,890 messages/s** at **16,448 bytes/message**. Throughput is close and the pool avoids creating an immutable copy for every send. With two fixed readers, a builder in each slot reused after both readers finish reaches **187,026 messages/s**. A RefTracker right becomes useful when another worker can keep the text after the slot is released. [Five implementations, three sizes and GC counts](docs/async-handoff.md#sharing-a-formatted-text-record)
 
 ## Build and verify
 

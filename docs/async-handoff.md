@@ -23,7 +23,7 @@ Both counting modes use the same `ArrayBlockingQueue` stock. All five modes use 
 
 ## Completed throughput
 
-Thousands of completed messages per second. Each cell is the median of four fork means. The large-frame bars show absolute throughput in messages/s. The difference column compares each implementation’s median with RefTracker’s median at the same size.
+Thousands of completed messages per second. Each cell is the median of four fork means. The bars for all twelve sizes show absolute throughput in messages/s. The difference column compares each implementation’s median with RefTracker’s median at the same size.
 
 Comparing variants within each round at 1 MiB, RefTracker’s median paired differences were −0.3% against Netty, −0.6% against the pooled copy, +1.8% against the fresh copy and +2.6% against GC. Each comparison changed direction across the four rounds. The run establishes that sharing eliminates a payload copy. It gives no consistent throughput winner at this size.
 
@@ -42,7 +42,9 @@ Comparing variants within each round at 1 MiB, RefTracker’s median paired diff
 | 512 KiB | 4.81 | 4.83 | 4.54 | 4.59 | 4.64 |
 | 1 MiB | 2.39 | 2.41 | 2.32 | 2.40 | 2.35 |
 
-![Throughput across twelve frame sizes](charts/slow-throughput-en.svg)
+![Measured throughput from 64 B to 1 KiB](charts/slow-small-en.svg)
+
+![Measured throughput from 4 to 64 KiB](charts/slow-medium-en.svg)
 
 ![Completed messages per second for five implementations from 128 KiB to 1 MiB, with differences relative to RefTracker](charts/slow-large-en.svg)
 
@@ -67,6 +69,55 @@ Bytes per completed message from the JMH GC profiler. The two allocating modes c
 
 For 1 MiB frames, the JMH GC profiler reported **0 collections** for RefTracker in each of four forks. With fresh frames it reported **58, 58, 59 and 60 collections**, with **27, 23, 26 and 24 ms** of aggregate collector time respectively. Each fork contributed four 300 ms measurement intervals after warmup. These counters give neither the CPU cost of all collector activity nor the latency of individual messages. [Raw GC observations](../benchmarks/results-slow/jmh.jsonl.gz)
 
+## When G1 pauses a batch
+
+This follow-up uses the current tracker and the same producer, relay, delayed reader, payload checks and 16-frame windows. A custom Java Flight Recorder event spans each window from before the first frame is obtained or allocated until all 16 have completed. The two modes use the same G1 heap. Every window has an index and shares a clock with the top-level `jdk.GCPhasePause` events. No explicit collection runs. Each fork warms up for 1.5 s, then records 32,768 windows at 1 KiB or 2,048 at 512 KiB. Four paired rounds reverse the order of the two modes. The cases cover both a small payload and one near G1’s large-object threshold, with 64 MiB and 256 MiB heaps. Both heap configurations selected 1 MiB regions. With its header, a fresh 512 KiB byte array exceeds half a region and enters G1’s humongous allocation path. [G1 heap layout and large objects](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
+
+| Frame | Heap | Mode | Messages/s | Batch p99 (ms) | Batches with a pause | Elapsed time in pauses¹ |
+|---|---:|---|---:|---:|---:|---:|
+| 1 KiB | 64 MiB | RefTracker | 1,022,750 | 0.029 | 0.00 % | 0.00 % |
+| 1 KiB | 64 MiB | Fresh + GC | 1,082,081 | 0.029 | 0.04 % | 0.49 % |
+| 1 KiB | 256 MiB | RefTracker | 990,501 | 0.031 | 0.00 % | 0.00 % |
+| 1 KiB | 256 MiB | Fresh + GC | 1,081,800 | 0.028 | 0.01 % | 0.72 % |
+| 512 KiB | 64 MiB | RefTracker | 4,803 | 3.853 | 0.00 % | 0.00 % |
+| 512 KiB | 64 MiB | Fresh + GC | 4,334 | 5.429 | 99.61 % | 4.79 % |
+| 512 KiB | 256 MiB | RefTracker | 4,830 | 3.897 | 0.00 % | 0.00 % |
+| 512 KiB | 256 MiB | Fresh + GC | 4,590 | 4.200 | 15.39 % | 1.95 % |
+
+¹ Throughput and batch p99 are medians of the four fork statistics. The two pause percentages aggregate all four forks. Elapsed time in pauses counts only the overlap of recorded stop-the-world pauses with measured windows, divided by total elapsed time. Batch p99 includes queueing and work for 16 messages at a time. This closed-loop experiment adds backpressure between batches. An individual message or an independently paced source has a different latency distribution. The comparison includes allocation, initialization, pool access and reference counting, so the entire throughput difference cannot be attributed to stop-the-world pauses. [Per-fork statistics](../benchmarks/results-slow/gc-windows.csv) · [All window timings and overlap (gzip)](../benchmarks/results-slow/gc-windows.csv.gz) · [JFR harness](../benchmarks/GcWindows.java)
+
+## Sharing a formatted text record
+
+A producer formats `sym=MSFT|seq=123|body=…`, varying the symbol and decimal sequence. The body is an existing ASCII string. One worker reads the routing field, the other checksums the entire record against an independently computed value. The producer can publish up to 16 records and waits for both workers at the end of the batch. All variants format and deliver the same content. The body sizes exclude the record header.
+
+- **RefTracker + builder** uses a pool of 16 pre-sized builders. Each reader owns a right. The last reader returns the builder to the stock.
+- **Local builder → String** reuses one producer-local builder and sends its immutable `toString()` snapshot to both readers.
+- **String (+)** concatenates the fields in one Java expression with a runtime sequence number.
+- **Fresh shared builder** allocates one pre-sized builder per record and shares it read-only, avoiding an immutable snapshot.
+- **Builder per slot** reuses the 16 builders under the fixed batch barrier. Knowing exactly when both readers finish makes a reference count unnecessary here.
+
+| Body (characters) | Formatting and sharing | Messages/s | Allocated B/message | G1 collections per fork² |
+|---:|---|---:|---:|---:|
+| 32 | RefTracker + builder | 4,862,373 | 5.74 | 1 |
+| 32 | Local builder → String | 15,757,013 | 96.00 | 22–26 |
+| 32 | String (+) | 17,471,008 | 96.00 | 24–28 |
+| 32 | Fresh shared builder | 13,670,071 | 104.00 | 16–27 |
+| 32 | Builder per slot | 18,186,609 | 0.00 | 0 |
+| 1,024 | RefTracker + builder | 2,189,055 | 0.53 | 0 |
+| 1,024 | Local builder → String | 2,690,465 | 1,088.01 | 44–47 |
+| 1,024 | String (+) | 2,684,696 | 1,088.01 | 41–47 |
+| 1,024 | Fresh shared builder | 2,713,262 | 1,096.01 | 44–46 |
+| 1,024 | Builder per slot | 2,826,803 | 0.01 | 0 |
+| 16,384 | RefTracker + builder | 184,191 | 0.13 | 0 |
+| 16,384 | Local builder → String | 185,890 | 16,448.11 | 47–48 |
+| 16,384 | String (+) | 180,152 | 16,448.12 | 45–48 |
+| 16,384 | Fresh shared builder | 184,391 | 16,456.11 | 47–48 |
+| 16,384 | Builder per slot | 187,026 | 0.11 | 0 |
+
+² Each cell has four independent JMH forks on the same M2 and HotSpot 27.0.1.1, with a fixed 128 MiB G1 heap. Each fork runs three 250 ms warmups and four 300 ms measurement intervals. The table gives median throughput and allocation across forks, and the range of collection counts in the measurement intervals. The profiler includes amortized harness activity. Identical output does not imply identical JDK formatting and copying costs. [All 60 forks](../benchmarks/results-slow/text-fanout.csv) · [Text benchmark](../benchmarks/TextFanout.java)
+
+The mutable modes use exclusive construction, safe publication and read-only access by the workers. The next producer cannot reset a builder until the readers have finished. A receiver that requires a `String`, or retains text without participating in the ownership protocol, needs an immutable snapshot. RefTracker is useful when readers can hand work onward or finish independently of a fixed transport slot.
+
 ## When memory affects the choice
 
 At **1 MiB**, with **16 tasks deliberately held** and all relay rights already returned, the JVM reported about **34 MiB** of occupied heap for RefTracker and Netty, and about **42 MiB** for either copy strategy. The four ring-owned source arrays explain the extra live payload in the copy modes. Once everything drained, the GC-only case fell to **1.7 MiB** of occupied heap, while RefTracker kept **33.7 MiB** for reuse. G1 chose 1 MiB regions here. A 1 MiB byte array plus its header occupies two regions, which explains why sixteen such arrays can account for roughly 32 MiB of heap occupancy. [G1 and humongous objects](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
@@ -83,6 +134,8 @@ The throughput run used 240 sequential JVMs, three 250 ms warmups and four 300 m
 export JAVA_HOME=/path/to/a/full/jdk
 python3 benchmarks/slow.py throughput --out build/slow-run
 python3 benchmarks/slow.py memory --out build/slow-memory
+python3 benchmarks/gc_windows.py --out build/gc-windows
+python3 benchmarks/text_fanout.py --out build/text-fanout.csv
 # A short run for the four largest frame sizes
 python3 benchmarks/slow.py throughput --sizes 131072 262144 524288 1048576 --rounds 1 --out build/large-smoke
 ```

@@ -126,32 +126,58 @@ theorem set_key :
 private def compareAt (p : Path) (pc : Nat) (branch x y : String) :=
   has p pc (op branch [args "lcmp" [x,y]])
 
+/-- Exact path of the zero-RMW return. Equality to this trace checks the
+    operands, branch outcomes, read order, and the absence of any writes or calls. -/
+def solePath : Path := [
+  (1, args "read current:Lreftracker/RefTracker$Cell;" ["this"]),
+  (6, args "read reftracker/RefTracker$Cell.rights:J" ["@1"]),
+  (15, op "ifne no" [args "lcmp" ["@6","2"]]),
+  (27, args "ifeq no" ["1"]),
+  (31, args "read id:Ljava/lang/String;" ["this"]),
+  (34, args "ifnonnull no" ["@31"]),
+  (38, args "read numericId:J" ["this"]),
+  (43, op "ifne no" [args "lcmp" ["@38","0"]]),
+  (47, args "read zeroId:Z" ["this"]),
+  (50, args "ifne no" ["@47"]),
+  (54, args "read reftracker/RefTracker$Cell.pins:J" ["@1"]),
+  (59, op "ifne no" [args "lcmp" ["@54","0"]]),
+  (63, args "ireturn" ["1"])]
+
+set_option maxRecDepth 16000 in
+theorem sole_unkeyed_path : retirePaths.contains solePath &&
+    retirePaths.all (fun p => atSite p 63 "ireturn" == (p == solePath)) := by decide
+
 private def fastClose (p : Path) :=
   compareAt p 15 "ifne no" "@6" "2" &&
-  has p 44 (args "cas" ["RIGHTS","@1","@6","1"]) && has p 47 (args "ifeq no" ["@44"])
+  has p 83 (args "cas" ["RIGHTS","@1","@6","1"]) && has p 86 (args "ifeq no" ["@83"])
 
 private def slowClose (p : Path) :=
-  has p 47 (args "ifeq yes" ["@44"]) && has p 64 (args "faa" ["RIGHTS","@1","-2"]) &&
-  compareAt p 75 "ifne no" "@64" "2" && has p 84 (args "cas" ["RIGHTS","@1","0","1"]) &&
-  has p 87 (args "ifne yes" ["@84"])
+  has p 86 (args "ifeq yes" ["@83"]) && has p 103 (args "faa" ["RIGHTS","@1","-2"]) &&
+  compareAt p 114 "ifne no" "@103" "2" && has p 123 (args "cas" ["RIGHTS","@1","0","1"]) &&
+  has p 126 (args "ifne yes" ["@123"])
 
 private def closeEffects (p : Path) :=
+  let shortcut := p == solePath
   let wins := fastClose p || slowClose p
-  let reuse := compareAt p 132 "ifeq yes" "@127" "0"
-  let detach := compareAt p 132 "ifeq no" "@127" "0"
+  let reuse := compareAt p 171 "ifeq yes" "@166" "0"
+  let detach := compareAt p 171 "ifeq no" "@166" "0"
+  let pins := args "read reftracker/RefTracker$Cell.pins:J" ["@1"]
   has p 1 (args "read current:Lreftracker/RefTracker$Cell;" ["this"]) &&
   has p 6 (args "read reftracker/RefTracker$Cell.rights:J" ["@1"]) &&
-  (named p "ireturn" == [args "ireturn" [if wins then "1" else "0"]]) &&
+  (named p "ireturn" == [args "ireturn" [if shortcut || wins then "1" else "0"]]) &&
   (wins == (reuse || detach)) &&
-  onlyIf p "read reftracker/RefTracker$Cell.pins:J" wins
-    (args "read reftracker/RefTracker$Cell.pins:J" ["@1"]) &&
+  (named p "read reftracker/RefTracker$Cell.pins:J" ==
+    (if has p 54 pins then [pins] else []) ++ (if wins then [pins] else [])) &&
+  (!wins || has p 166 pins) &&
   onlyIf p "set" reuse (args "set" ["RIGHTS","@1","2"]) &&
   onlyIf p "write current:Lreftracker/RefTracker$Cell;" detach
-    (args "write current:Lreftracker/RefTracker$Cell;" ["this","@136"]) &&
-  (!detach || (has p 136 (args "read reftracker/RefTracker$Cell.standby:Lreftracker/RefTracker$Cell;" ["@1"]) &&
-    has p 143 (args "write reftracker/RefTracker$Cell.standby:Lreftracker/RefTracker$Cell;" ["@1","null"])))
+    (args "write current:Lreftracker/RefTracker$Cell;" ["this","@175"]) &&
+  (!detach || (has p 175 (args "read reftracker/RefTracker$Cell.standby:Lreftracker/RefTracker$Cell;" ["@1"]) &&
+    has p 182 (args "write reftracker/RefTracker$Cell.standby:Lreftracker/RefTracker$Cell;" ["@1","null"])))
 
-/-- Every successful retirement took one of the two winning elections. -/
+/-- Every successful retirement took the guarded shortcut or one of the two
+    winning CAS elections. Only the elections touch the cell's representation. -/
+set_option maxRecDepth 16000 in
 theorem retirement_election : retirePaths.all closeEffects := by decide
 
 private def probeEffects (p : Path) :=
@@ -173,6 +199,7 @@ private def probeEffects (p : Path) :=
 theorem probe_accounting : probePaths.all probeEffects := by decide
 
 #print axioms retirement_election
+#print axioms sole_unkeyed_path
 #print axioms probe_accounting
 
 end RefTracker.Bridge.Contracts

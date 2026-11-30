@@ -111,7 +111,7 @@ private def credit := op "faa" [atom "RIGHTS", cell, atom "2"]
 private def revalidate := op "matches" [atom "this", atom "text", atom "number"]
 private def clearText := op "write id:Ljava/lang/String;" [atom "this", atom "null"]
 private def sample := op "read reftracker/RefTracker$Cell.pins:J" [cell]
-private def zeroBranch := op "ifeq yes" [op "lcmp" [atom "@127", atom "0"]]
+private def zeroBranch := op "ifeq yes" [op "lcmp" [atom "@166", atom "0"]]
 private def rearm := op "set" [atom "RIGHTS", cell, atom "2"]
 
 private def has (p : Path) (pc : Nat) (instruction : Term) := p.contains (pc,instruction)
@@ -127,8 +127,8 @@ private def probeChecks (p : Path) :=
   has p 150 credit && has p 197 (pin "-1")
 
 private def retireChecks (p : Path) :=
-  has p 1 refRead && has p 94 clearText && has p 127 sample &&
-  has p 132 zeroBranch && has p 162 rearm
+  has p 1 refRead && has p 133 clearText && has p 166 sample &&
+  has p 171 zeroBranch && has p 201 rearm
 
 set_option maxRecDepth 16000 in
 private theorem extracted_probe :
@@ -138,19 +138,19 @@ private theorem extracted_retire :
     retirePaths.all (fun p => !uses p "set" "RIGHTS" || retireChecks p) = true := by decide
 
 private def fieldCleared : Key → Nat × Term
-  | .text _ => (94, clearText)
-  | .number n => if n = 0 then (123, op "write zeroId:Z" [atom "this", atom "0"])
-    else (108, op "write numericId:J" [atom "this", atom "0"])
+  | .text _ => (133, clearText)
+  | .number n => if n = 0 then (162, op "write zeroId:Z" [atom "this", atom "0"])
+    else (147, op "write numericId:J" [atom "this", atom "0"])
 
 -- One active key is stable until its final return. Exclude branches that would
 -- have read zero for an active nonzero key, or an absent flag for an active zero key.
 private def consistentRetirement (p : Path) : Key → Bool
   | .text _ => true
   | .number n =>
-    let cmp := op "lcmp" [atom "@98",atom "0"]
+    let cmp := op "lcmp" [atom "@137",atom "0"]
     if n = 0 then
-      !has p 103 (op "ifeq no" [cmp]) && !has p 118 (op "ifeq yes" [atom "@115"])
-    else !has p 103 (op "ifeq yes" [cmp])
+      !has p 142 (op "ifeq no" [cmp]) && !has p 157 (op "ifeq yes" [atom "@154"])
+    else !has p 142 (op "ifeq yes" [cmp])
 
 private def clears (p : Path) (k : Key) := has p (fieldCleared k).1 (fieldCleared k).2
 
@@ -173,9 +173,9 @@ private theorem active_key_clear (k : Key) {p : Path} (reachable : p ∈ retireP
       have c := scan (.number 1) cert (by simpa only [consistentRetirement, if_neg z, if_neg (show (1 : Word) ≠ 0 by decide)] using consistent)
       simpa only [clears,fieldCleared,if_neg z, if_neg (show (1 : Word) ≠ 0 by decide)] using c
 
-private theorem clear_precedes_sample (k : Key) : (fieldCleared k).1 < 127 := by
+private theorem clear_precedes_sample (k : Key) : (fieldCleared k).1 < 166 := by
   cases k with
-  | text => exact (by decide : 94 < 127)
+  | text => exact (by decide : 133 < 166)
   | number n => dsimp only [fieldCleared]; split <;> decide
 
 /-- A synchronization-order embedding of one normally completing forward path.
@@ -192,17 +192,17 @@ theorem old_probe_before_rearm
     (adds : uses p "faa" "RIGHTS") (reuses : uses r "set" "RIGHTS")
     (a : Schedule p) (b : Schedule r)
     (ids : Reuse.Log (Option Key)) (old : Key) (consistent : consistentRetirement r old)
-    (pins : Pins) (history : Pins.Timeline (a.tick 28) (a.tick 197) (b.tick 127) pins)
-    (distinctUnpin : b.tick 127 ≠ a.tick 197)
+    (pins : Pins) (history : Pins.Timeline (a.tick 28) (a.tick 197) (b.tick 166) pins)
+    (distinctUnpin : b.tick 166 ≠ a.tick 197)
     -- Read results, actual branch outcomes, and the effect of the volatile clearing store.
     (matched : has p 75 revalidate → has p 78 (op "ifne yes" [atom "@75"]) →
       matchQuery old (encode (Reuse.before ids (a.tick 75))) = some true)
     (cleared : clears r old → ids.write (b.tick (fieldCleared old).1) = some none)
-    (sampled : has r 127 sample → has r 132 zeroBranch → pins.word = 0)
+    (sampled : has r 166 sample → has r 171 zeroBranch → pins.word = 0)
     (distinct : a.tick 75 ≠ b.tick (fieldCleared old).1)
     (fresh : ∀ t v, b.tick (fieldCleared old).1 < t → t < a.tick 75 →
       ids.write t = some v → v ≠ some old) :
-    a.tick 150 < b.tick 162 := by
+    a.tick 150 < b.tick 201 := by
   have hp := List.all_eq_true.mp extracted_probe p pPath
   have hr := List.all_eq_true.mp extracted_retire r rPath
   simp only [adds, reuses, Bool.not_true, Bool.false_or] at hp hr
@@ -212,14 +212,14 @@ theorem old_probe_before_rearm
   have clearAt := active_key_clear old rPath reuses consistent
   have valid := (checkout_match _ _).mp (matched checkAt passAt)
   obtain ⟨accounted, mine⟩ := Pins.timeline_projection (a.order pinAt unpinAt (by decide)) history
-  have interval : pins.mine = decide (a.tick 28 < b.tick 127 ∧ b.tick 127 < a.tick 197) := by
+  have interval : pins.mine = decide (a.tick 28 < b.tick 166 ∧ b.tick 166 < a.tick 197) := by
     rw [mine]
-    have h : (a.tick 28 < b.tick 127 ∧ b.tick 127 ≤ a.tick 197) ↔
-      (a.tick 28 < b.tick 127 ∧ b.tick 127 < a.tick 197) := by omega
+    have h : (a.tick 28 < b.tick 166 ∧ b.tick 166 ≤ a.tick 197) ↔
+      (a.tick 28 < b.tick 166 ∧ b.tick 166 < a.tick 197) := by omega
     simp only [propext h]
   obtain ⟨physical, fits⟩ := Pins.projection accounted
   apply Reuse.weak_before_in_place_rearm ids old (a.tick 28) (a.tick 75) (a.tick 150)
-    (a.tick 197) (b.tick (fieldCleared old).1) (b.tick 127) (b.tick 162) pins.others pins.marked pins.word
+    (a.tick 197) (b.tick (fieldCleared old).1) (b.tick 166) (b.tick 201) pins.others pins.marked pins.word
     ⟨a.order pinAt checkAt (by decide), a.order checkAt addAt (by decide),
      a.order addAt unpinAt (by decide), b.order clearAt sampleAt (clear_precedes_sample old),
      b.order sampleAt rearmAt (by decide)⟩ distinct (cleared clearAt) fresh valid
@@ -255,11 +255,11 @@ theorem old_probe_from_volatile_read
     (hide : clears r old → writes.write (b.tick (fieldCleared old).1) = some (Volatile.clearedValue old))
     (fresh : ∀ t v, b.tick (fieldCleared old).1 < t → t < a.tick 75 →
       writes.write t = some v → matchQuery old (Volatile.fields v) ≠ some true)
-    (pins : Pins) (history : Pins.Timeline (a.tick 28) (a.tick 197) (b.tick 127) pins)
-    (sampled : has r 127 sample → has r 132 zeroBranch → pins.word = 0)
+    (pins : Pins) (history : Pins.Timeline (a.tick 28) (a.tick 197) (b.tick 166) pins)
+    (sampled : has r 166 sample → has r 171 zeroBranch → pins.word = 0)
     (distinct : a.tick 75 ≠ b.tick (fieldCleared old).1)
-    (distinctUnpin : b.tick 127 ≠ a.tick 197) :
-    a.tick 150 < b.tick 162 := by
+    (distinctUnpin : b.tick 166 ≠ a.tick 197) :
+    a.tick 150 < b.tick 201 := by
   refine old_probe_before_rearm pPath rPath adds reuses a b
     (Volatile.mapLog (keyObserved old) writes) old consistent pins history distinctUnpin
     ?_ ?_ sampled distinct ?_

@@ -10,7 +10,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 "$here/lift.py" "$JAVA_HOME/bin/javap" "$build
 cp "$here/Values.lean" "$here/Volatile.lean" "$here/Progress.lean" "$here/Pins.lean" "$here/JvmPaths.lean" "$here/Contracts.lean" "$here/Trace.lean" "$here/Refinement.lean" "$here/../ordre/CheckoutKey.lean" "$here/../ordre/Reutilisation.lean" "$here/../preuve/OwnedCounter.lean" "$here/../validation/PhysicalPins.lean" "$build/"
 cd "$build"
 export LEAN_PATH="$build"
-for module in CheckoutKey Reutilisation OwnedCounter PhysicalPins Pins Volatile Trace JvmPaths Lifted Values Refinement Contracts Progress; do
+for module in CheckoutKey Reutilisation OwnedCounter PhysicalPins Pins Volatile Trace JvmPaths Lifted Contracts Values Refinement Progress; do
     "$LEAN" -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 

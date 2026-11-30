@@ -78,61 +78,61 @@ L 410.407475 93.6
     <g id="ytick_1">
      <g id="line2d_7"/>
      <g id="text_4">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="106.988497" transform="rotate(-0 195.096 106.988497)">1 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="106.988497" transform="rotate(-0 195.096 106.988497)">1 platform worker</text>
      </g>
     </g>
     <g id="ytick_2">
      <g id="line2d_8"/>
      <g id="text_5">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="122.970627" transform="rotate(-0 195.096 122.970627)">1 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="122.970627" transform="rotate(-0 195.096 122.970627)">1 virtual worker</text>
      </g>
     </g>
     <g id="ytick_3">
      <g id="line2d_9"/>
      <g id="text_6">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="138.952758" transform="rotate(-0 195.096 138.952758)">16 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="138.952758" transform="rotate(-0 195.096 138.952758)">16 virtual workers</text>
      </g>
     </g>
     <g id="ytick_4">
      <g id="line2d_10"/>
      <g id="text_7">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="154.934888" transform="rotate(-0 195.096 154.934888)">1024 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="154.934888" transform="rotate(-0 195.096 154.934888)">1,024 virtual workers</text>
      </g>
     </g>
     <g id="ytick_5">
      <g id="line2d_11"/>
      <g id="text_8">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="170.917019" transform="rotate(-0 195.096 170.917019)">256 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="170.917019" transform="rotate(-0 195.096 170.917019)">256 virtual workers</text>
      </g>
     </g>
     <g id="ytick_6">
      <g id="line2d_12"/>
      <g id="text_9">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="186.899149" transform="rotate(-0 195.096 186.899149)">64 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="186.899149" transform="rotate(-0 195.096 186.899149)">64 virtual workers</text>
      </g>
     </g>
     <g id="ytick_7">
      <g id="line2d_13"/>
      <g id="text_10">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="202.881279" transform="rotate(-0 195.096 202.881279)">4096 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="202.881279" transform="rotate(-0 195.096 202.881279)">4,096 virtual workers</text>
      </g>
     </g>
     <g id="ytick_8">
      <g id="line2d_14"/>
      <g id="text_11">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="218.86341" transform="rotate(-0 195.096 218.86341)">16 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="218.86341" transform="rotate(-0 195.096 218.86341)">16 platform workers</text>
      </g>
     </g>
     <g id="ytick_9">
      <g id="line2d_15"/>
      <g id="text_12">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="234.84554" transform="rotate(-0 195.096 234.84554)">64 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="234.84554" transform="rotate(-0 195.096 234.84554)">64 platform workers</text>
      </g>
     </g>
     <g id="ytick_10">
      <g id="line2d_16"/>
      <g id="text_13">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="250.827671" transform="rotate(-0 195.096 250.827671)">256 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="250.827671" transform="rotate(-0 195.096 250.827671)">256 platform workers</text>
      </g>
     </g>
    </g>
@@ -433,61 +433,61 @@ L 860.950426 93.6
     <g id="ytick_11">
      <g id="line2d_24"/>
      <g id="text_28">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="106.988497" transform="rotate(-0 645.638951 106.988497)">4096 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="106.988497" transform="rotate(-0 645.638951 106.988497)">4,096 virtual workers</text>
      </g>
     </g>
     <g id="ytick_12">
      <g id="line2d_25"/>
      <g id="text_29">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="122.970627" transform="rotate(-0 645.638951 122.970627)">1024 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="122.970627" transform="rotate(-0 645.638951 122.970627)">1,024 virtual workers</text>
      </g>
     </g>
     <g id="ytick_13">
      <g id="line2d_26"/>
      <g id="text_30">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="138.952758" transform="rotate(-0 645.638951 138.952758)">64 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="138.952758" transform="rotate(-0 645.638951 138.952758)">64 virtual workers</text>
      </g>
     </g>
     <g id="ytick_14">
      <g id="line2d_27"/>
      <g id="text_31">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="154.934888" transform="rotate(-0 645.638951 154.934888)">256 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="154.934888" transform="rotate(-0 645.638951 154.934888)">256 virtual workers</text>
      </g>
     </g>
     <g id="ytick_15">
      <g id="line2d_28"/>
      <g id="text_32">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="170.917019" transform="rotate(-0 645.638951 170.917019)">64 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="170.917019" transform="rotate(-0 645.638951 170.917019)">64 platform workers</text>
      </g>
     </g>
     <g id="ytick_16">
      <g id="line2d_29"/>
      <g id="text_33">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="186.899149" transform="rotate(-0 645.638951 186.899149)">256 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="186.899149" transform="rotate(-0 645.638951 186.899149)">256 platform workers</text>
      </g>
     </g>
     <g id="ytick_17">
      <g id="line2d_30"/>
      <g id="text_34">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="202.881279" transform="rotate(-0 645.638951 202.881279)">16 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="202.881279" transform="rotate(-0 645.638951 202.881279)">16 platform workers</text>
      </g>
     </g>
     <g id="ytick_18">
      <g id="line2d_31"/>
      <g id="text_35">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="218.86341" transform="rotate(-0 645.638951 218.86341)">16 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="218.86341" transform="rotate(-0 645.638951 218.86341)">16 virtual workers</text>
      </g>
     </g>
     <g id="ytick_19">
      <g id="line2d_32"/>
      <g id="text_36">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="234.84554" transform="rotate(-0 645.638951 234.84554)">1 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="234.84554" transform="rotate(-0 645.638951 234.84554)">1 platform worker</text>
      </g>
     </g>
     <g id="ytick_20">
      <g id="line2d_33"/>
      <g id="text_37">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="250.827671" transform="rotate(-0 645.638951 250.827671)">1 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="250.827671" transform="rotate(-0 645.638951 250.827671)">1 virtual worker</text>
      </g>
     </g>
    </g>
@@ -788,31 +788,31 @@ L 410.407475 332.061377
     <g id="ytick_21">
      <g id="line2d_41"/>
      <g id="text_52">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="354.759852" transform="rotate(-0 195.096 354.759852)">16 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="354.759852" transform="rotate(-0 195.096 354.759852)">16 virtual workers</text>
      </g>
     </g>
     <g id="ytick_22">
      <g id="line2d_42"/>
      <g id="text_53">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="386.258614" transform="rotate(-0 195.096 386.258614)">256 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="386.258614" transform="rotate(-0 195.096 386.258614)">256 virtual workers</text>
      </g>
     </g>
     <g id="ytick_23">
      <g id="line2d_43"/>
      <g id="text_54">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="417.757376" transform="rotate(-0 195.096 417.757376)">4096 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="417.757376" transform="rotate(-0 195.096 417.757376)">4,096 virtual workers</text>
      </g>
     </g>
     <g id="ytick_24">
      <g id="line2d_44"/>
      <g id="text_55">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="449.256138" transform="rotate(-0 195.096 449.256138)">16 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="449.256138" transform="rotate(-0 195.096 449.256138)">16 platform workers</text>
      </g>
     </g>
     <g id="ytick_25">
      <g id="line2d_45"/>
      <g id="text_56">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="480.7549" transform="rotate(-0 195.096 480.7549)">256 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="195.096" y="480.7549" transform="rotate(-0 195.096 480.7549)">256 platform workers</text>
      </g>
     </g>
    </g>
@@ -993,25 +993,25 @@ L 860.950426 332.061377
     <g id="ytick_26">
      <g id="line2d_53"/>
      <g id="text_66">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="359.31389" transform="rotate(-0 645.638951 359.31389)">4096 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="359.31389" transform="rotate(-0 645.638951 359.31389)">4,096 virtual workers</text>
      </g>
     </g>
     <g id="ytick_27">
      <g id="line2d_54"/>
      <g id="text_67">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="398.402715" transform="rotate(-0 645.638951 398.402715)">1024 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="398.402715" transform="rotate(-0 645.638951 398.402715)">1,024 virtual workers</text>
      </g>
     </g>
     <g id="ytick_28">
      <g id="line2d_55"/>
      <g id="text_68">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="437.49154" transform="rotate(-0 645.638951 437.49154)">256 virtual</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="437.49154" transform="rotate(-0 645.638951 437.49154)">256 virtual workers</text>
      </g>
     </g>
     <g id="ytick_29">
      <g id="line2d_56"/>
      <g id="text_69">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="476.580365" transform="rotate(-0 645.638951 476.580365)">256 platform</text>
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #183343" x="645.638951" y="476.580365" transform="rotate(-0 645.638951 476.580365)">256 platform workers</text>
      </g>
     </g>
    </g>

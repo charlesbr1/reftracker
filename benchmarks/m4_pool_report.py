@@ -555,9 +555,9 @@ def virtual_worker_sections(data, versions):
     if not directory.is_dir():
         return (), 0
     layouts = {
-        ('64', 'checksum', '1'): ('Checksum · stock 64 · 1 reader', 'Checksum · stock de 64 · 1 lecteur'),
+        ('64', 'checksum', '1'): ('Checksum · stock 64 · 1 reader', 'Somme de contrôle · stock de 64 · 1 lecteur'),
         ('64', 'sleep1ms', '1'): ('Wait 1 ms · stock 64 · 1 reader', 'Attente 1 ms · stock de 64 · 1 lecteur'),
-        ('64', 'checksum', '4'): ('Checksum · stock 64 · 4 readers', 'Checksum · stock de 64 · 4 lecteurs'),
+        ('64', 'checksum', '4'): ('Checksum · stock 64 · 4 readers', 'Somme de contrôle · stock de 64 · 4 lecteurs'),
         ('4096', 'sleep1ms', '1'): ('Wait 1 ms · stock 4,096 · 1 reader', 'Attente 1 ms · stock de 4 096 · 1 lecteur'),
     }
     results = {key: [] for key in layouts}
@@ -572,10 +572,11 @@ def virtual_worker_sections(data, versions):
         kind, workers = parameters['kind'], parameters['workers']
         key = (parameters['stockSize'], parameters['workload'], parameters['fanout'])
         mode = f'workers-{kind}-{workers}'
-        if kind == 'platform':
-            LABELS[mode] = (f'{workers} platform', f'{workers} natifs')
-        else:
-            LABELS[mode] = (f'{workers} virtual', f'{workers} virtuels')
+        count = int(workers)
+        en = 'worker' if count == 1 else 'workers'
+        fr = 'thread' if count == 1 else 'threads'
+        name = ('natif' if kind == 'platform' else 'virtuel') + ('' if count == 1 else 's')
+        LABELS[mode] = (f'{report.fmt(count, 0, "en")} {kind} {en}', f'{report.fmt(count, 0, "fr")} {fr} {name}')
         paths = [directory / f'{rnd}-{trial.name}-baseline.json' for rnd in WORKER_ROUNDS]
         expected.update(paths)
         case = Case(trial.name, mode, 'baseline', trial.benchmark, 1, parameters, '256m')

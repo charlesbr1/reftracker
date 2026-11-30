@@ -531,35 +531,35 @@ Un producteur natif confie des instances de 64 o à des workers qui attendent da
 
 | Scénario | Rang | Mode | Publications/s | Étendue observée | Tâches/s | Octets alloués/publication |
 |---|---|---|---|---|---|---|
-| Checksum · stock de 64 · 1 lecteur | 1 | 1 natifs | 5 688 526 | 5 376 937 – 5 705 873 | 5 688 526 | 0,2 |
-| Checksum · stock de 64 · 1 lecteur | 2 | 1 virtuels | 5 569 798 | 5 482 123 – 5 638 203 | 5 569 798 | 0,2 |
-| Checksum · stock de 64 · 1 lecteur | 3 | 16 virtuels | 2 564 117 | 2 306 792 – 2 683 578 | 2 564 117 | 25,2 |
-| Checksum · stock de 64 · 1 lecteur | 4 | 1024 virtuels | 2 124 355 | 1 890 578 – 2 227 224 | 2 124 355 | 63,0 |
-| Checksum · stock de 64 · 1 lecteur | 5 | 256 virtuels | 2 067 346 | 1 973 235 – 2 113 157 | 2 067 346 | 62,9 |
-| Checksum · stock de 64 · 1 lecteur | 6 | 64 virtuels | 1 960 690 | 1 909 339 – 2 035 767 | 1 960 690 | 61,2 |
-| Checksum · stock de 64 · 1 lecteur | 7 | 4096 virtuels | 1 700 888 | 1 690 871 – 1 711 201 | 1 700 888 | 65,9 |
-| Checksum · stock de 64 · 1 lecteur | 8 | 16 natifs | 754 966 | 751 065 – 757 457 | 754 966 | 32,6 |
-| Checksum · stock de 64 · 1 lecteur | 9 | 64 natifs | 682 530 | 677 436 – 694 618 | 682 530 | 32,1 |
-| Checksum · stock de 64 · 1 lecteur | 10 | 256 natifs | 446 299 | 433 307 – 449 293 | 446 299 | 32,7 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 1 | 4096 virtuels | 41 955 | 41 855 – 42 007 | 41 955 | 174,9 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 2 | 1024 virtuels | 41 859 | 41 821 – 42 073 | 41 859 | 170,4 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 3 | 64 virtuels | 41 856 | 41 820 – 41 860 | 41 856 | 167,7 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 4 | 256 virtuels | 41 813 | 41 767 – 41 847 | 41 813 | 169,9 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 5 | 64 natifs | 40 546 | 40 111 – 41 126 | 40 546 | 30,9 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 6 | 256 natifs | 38 744 | 38 236 – 39 272 | 38 744 | 36,2 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 7 | 16 natifs | 10 783 | 10 763 – 10 838 | 10 783 | 9,1 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 8 | 16 virtuels | 10 605 | 10 605 – 10 615 | 10 605 | 111,5 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 9 | 1 natifs | 666 | 665 – 668 | 666 | 97,3 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 10 | 1 virtuels | 656 | 654 – 657 | 656 | 209,7 |
-| Checksum · stock de 64 · 4 lecteurs | 1 | 16 virtuels | 2 020 637 | 1 973 788 – 2 033 060 | 8 082 546 | 54,3 |
-| Checksum · stock de 64 · 4 lecteurs | 2 | 256 virtuels | 1 079 081 | 1 055 890 – 1 128 924 | 4 316 322 | 228,9 |
-| Checksum · stock de 64 · 4 lecteurs | 3 | 4096 virtuels | 961 520 | 880 072 – 982 598 | 3 846 082 | 234,4 |
-| Checksum · stock de 64 · 4 lecteurs | 4 | 16 natifs | 195 791 | 193 766 – 197 482 | 783 166 | 126,2 |
-| Checksum · stock de 64 · 4 lecteurs | 5 | 256 natifs | 115 453 | 110 735 – 116 766 | 461 813 | 128,2 |
-| Attente 1 ms · stock de 4 096 · 1 lecteur | 1 | 4096 virtuels | 1 145 720 | 802 550 – 1 174 401 | 1 145 720 | 194,6 |
-| Attente 1 ms · stock de 4 096 · 1 lecteur | 2 | 1024 virtuels | 923 585 | 876 093 – 928 935 | 923 585 | 118,5 |
-| Attente 1 ms · stock de 4 096 · 1 lecteur | 3 | 256 virtuels | 187 164 | 186 337 – 187 763 | 187 164 | 119,7 |
-| Attente 1 ms · stock de 4 096 · 1 lecteur | 4 | 256 natifs | 177 243 | 176 639 – 177 618 | 177 243 | 3,6 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 1 | 1 thread natif | 5 688 526 | 5 376 937 – 5 705 873 | 5 688 526 | 0,2 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 2 | 1 thread virtuel | 5 569 798 | 5 482 123 – 5 638 203 | 5 569 798 | 0,2 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 3 | 16 threads virtuels | 2 564 117 | 2 306 792 – 2 683 578 | 2 564 117 | 25,2 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 4 | 1 024 threads virtuels | 2 124 355 | 1 890 578 – 2 227 224 | 2 124 355 | 63,0 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 5 | 256 threads virtuels | 2 067 346 | 1 973 235 – 2 113 157 | 2 067 346 | 62,9 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 6 | 64 threads virtuels | 1 960 690 | 1 909 339 – 2 035 767 | 1 960 690 | 61,2 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 7 | 4 096 threads virtuels | 1 700 888 | 1 690 871 – 1 711 201 | 1 700 888 | 65,9 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 8 | 16 threads natifs | 754 966 | 751 065 – 757 457 | 754 966 | 32,6 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 9 | 64 threads natifs | 682 530 | 677 436 – 694 618 | 682 530 | 32,1 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 10 | 256 threads natifs | 446 299 | 433 307 – 449 293 | 446 299 | 32,7 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 1 | 4 096 threads virtuels | 41 955 | 41 855 – 42 007 | 41 955 | 174,9 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 2 | 1 024 threads virtuels | 41 859 | 41 821 – 42 073 | 41 859 | 170,4 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 3 | 64 threads virtuels | 41 856 | 41 820 – 41 860 | 41 856 | 167,7 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 4 | 256 threads virtuels | 41 813 | 41 767 – 41 847 | 41 813 | 169,9 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 5 | 64 threads natifs | 40 546 | 40 111 – 41 126 | 40 546 | 30,9 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 6 | 256 threads natifs | 38 744 | 38 236 – 39 272 | 38 744 | 36,2 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 7 | 16 threads natifs | 10 783 | 10 763 – 10 838 | 10 783 | 9,1 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 8 | 16 threads virtuels | 10 605 | 10 605 – 10 615 | 10 605 | 111,5 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 9 | 1 thread natif | 666 | 665 – 668 | 666 | 97,3 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 10 | 1 thread virtuel | 656 | 654 – 657 | 656 | 209,7 |
+| Somme de contrôle · stock de 64 · 4 lecteurs | 1 | 16 threads virtuels | 2 020 637 | 1 973 788 – 2 033 060 | 8 082 546 | 54,3 |
+| Somme de contrôle · stock de 64 · 4 lecteurs | 2 | 256 threads virtuels | 1 079 081 | 1 055 890 – 1 128 924 | 4 316 322 | 228,9 |
+| Somme de contrôle · stock de 64 · 4 lecteurs | 3 | 4 096 threads virtuels | 961 520 | 880 072 – 982 598 | 3 846 082 | 234,4 |
+| Somme de contrôle · stock de 64 · 4 lecteurs | 4 | 16 threads natifs | 195 791 | 193 766 – 197 482 | 783 166 | 126,2 |
+| Somme de contrôle · stock de 64 · 4 lecteurs | 5 | 256 threads natifs | 115 453 | 110 735 – 116 766 | 461 813 | 128,2 |
+| Attente 1 ms · stock de 4 096 · 1 lecteur | 1 | 4 096 threads virtuels | 1 145 720 | 802 550 – 1 174 401 | 1 145 720 | 194,6 |
+| Attente 1 ms · stock de 4 096 · 1 lecteur | 2 | 1 024 threads virtuels | 923 585 | 876 093 – 928 935 | 923 585 | 118,5 |
+| Attente 1 ms · stock de 4 096 · 1 lecteur | 3 | 256 threads virtuels | 187 164 | 186 337 – 187 763 | 187 164 | 119,7 |
+| Attente 1 ms · stock de 4 096 · 1 lecteur | 4 | 256 threads natifs | 177 243 | 176 639 – 177 618 | 177 243 | 3,6 |
 
 [summary.csv](../benchmarks/results-m4/supplements/virtual-workers/summary.csv)
 
@@ -571,35 +571,35 @@ Un producteur natif confie des instances de 64 o à des workers qui attendent da
 
 | Scénario | Rang | Mode | Octets alloués/publication | Étendue observée |
 |---|---|---|---|---|
-| Checksum · stock de 64 · 1 lecteur | 1 | 1 virtuels | 0,2 | 0,2 – 0,3 |
-| Checksum · stock de 64 · 1 lecteur | 2 | 1 natifs | 0,2 | 0,1 – 0,3 |
-| Checksum · stock de 64 · 1 lecteur | 3 | 16 virtuels | 25,2 | 24,5 – 26,1 |
-| Checksum · stock de 64 · 1 lecteur | 4 | 64 natifs | 32,1 | 32,0 – 32,8 |
-| Checksum · stock de 64 · 1 lecteur | 5 | 16 natifs | 32,6 | 32,6 – 32,7 |
-| Checksum · stock de 64 · 1 lecteur | 6 | 256 natifs | 32,7 | 32,5 – 33,0 |
-| Checksum · stock de 64 · 1 lecteur | 7 | 64 virtuels | 61,2 | 61,2 – 61,6 |
-| Checksum · stock de 64 · 1 lecteur | 8 | 256 virtuels | 62,9 | 62,8 – 63,7 |
-| Checksum · stock de 64 · 1 lecteur | 9 | 1024 virtuels | 63,0 | 62,5 – 64,2 |
-| Checksum · stock de 64 · 1 lecteur | 10 | 4096 virtuels | 65,9 | 65,9 – 66,5 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 1 | 16 natifs | 9,1 | 8,9 – 9,1 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 2 | 64 natifs | 30,9 | 30,2 – 31,5 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 3 | 256 natifs | 36,2 | 35,8 – 36,3 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 4 | 1 natifs | 97,3 | 97,3 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 5 | 16 virtuels | 111,5 | 111,4 – 111,8 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 6 | 64 virtuels | 167,7 | 167,7 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 7 | 256 virtuels | 169,9 | 169,4 – 171,1 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 8 | 1024 virtuels | 170,4 | 169,5 – 170,5 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 9 | 4096 virtuels | 174,9 | 171,8 – 176,1 |
-| Attente 1 ms · stock de 64 · 1 lecteur | 10 | 1 virtuels | 209,7 | 209,7 – 210,3 |
-| Checksum · stock de 64 · 4 lecteurs | 1 | 16 virtuels | 54,3 | 52,1 – 59,5 |
-| Checksum · stock de 64 · 4 lecteurs | 2 | 16 natifs | 126,2 | 123,2 – 127,3 |
-| Checksum · stock de 64 · 4 lecteurs | 3 | 256 natifs | 128,2 | 127,4 – 128,2 |
-| Checksum · stock de 64 · 4 lecteurs | 4 | 256 virtuels | 228,9 | 227,8 – 228,9 |
-| Checksum · stock de 64 · 4 lecteurs | 5 | 4096 virtuels | 234,4 | 234,2 – 234,7 |
-| Attente 1 ms · stock de 4 096 · 1 lecteur | 1 | 256 natifs | 3,6 | 3,6 – 3,7 |
-| Attente 1 ms · stock de 4 096 · 1 lecteur | 2 | 1024 virtuels | 118,5 | 117,2 – 118,9 |
-| Attente 1 ms · stock de 4 096 · 1 lecteur | 3 | 256 virtuels | 119,7 | 119,3 – 119,9 |
-| Attente 1 ms · stock de 4 096 · 1 lecteur | 4 | 4096 virtuels | 194,6 | 194,5 – 200,1 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 1 | 1 thread virtuel | 0,2 | 0,2 – 0,3 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 2 | 1 thread natif | 0,2 | 0,1 – 0,3 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 3 | 16 threads virtuels | 25,2 | 24,5 – 26,1 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 4 | 64 threads natifs | 32,1 | 32,0 – 32,8 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 5 | 16 threads natifs | 32,6 | 32,6 – 32,7 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 6 | 256 threads natifs | 32,7 | 32,5 – 33,0 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 7 | 64 threads virtuels | 61,2 | 61,2 – 61,6 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 8 | 256 threads virtuels | 62,9 | 62,8 – 63,7 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 9 | 1 024 threads virtuels | 63,0 | 62,5 – 64,2 |
+| Somme de contrôle · stock de 64 · 1 lecteur | 10 | 4 096 threads virtuels | 65,9 | 65,9 – 66,5 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 1 | 16 threads natifs | 9,1 | 8,9 – 9,1 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 2 | 64 threads natifs | 30,9 | 30,2 – 31,5 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 3 | 256 threads natifs | 36,2 | 35,8 – 36,3 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 4 | 1 thread natif | 97,3 | 97,3 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 5 | 16 threads virtuels | 111,5 | 111,4 – 111,8 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 6 | 64 threads virtuels | 167,7 | 167,7 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 7 | 256 threads virtuels | 169,9 | 169,4 – 171,1 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 8 | 1 024 threads virtuels | 170,4 | 169,5 – 170,5 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 9 | 4 096 threads virtuels | 174,9 | 171,8 – 176,1 |
+| Attente 1 ms · stock de 64 · 1 lecteur | 10 | 1 thread virtuel | 209,7 | 209,7 – 210,3 |
+| Somme de contrôle · stock de 64 · 4 lecteurs | 1 | 16 threads virtuels | 54,3 | 52,1 – 59,5 |
+| Somme de contrôle · stock de 64 · 4 lecteurs | 2 | 16 threads natifs | 126,2 | 123,2 – 127,3 |
+| Somme de contrôle · stock de 64 · 4 lecteurs | 3 | 256 threads natifs | 128,2 | 127,4 – 128,2 |
+| Somme de contrôle · stock de 64 · 4 lecteurs | 4 | 256 threads virtuels | 228,9 | 227,8 – 228,9 |
+| Somme de contrôle · stock de 64 · 4 lecteurs | 5 | 4 096 threads virtuels | 234,4 | 234,2 – 234,7 |
+| Attente 1 ms · stock de 4 096 · 1 lecteur | 1 | 256 threads natifs | 3,6 | 3,6 – 3,7 |
+| Attente 1 ms · stock de 4 096 · 1 lecteur | 2 | 1 024 threads virtuels | 118,5 | 117,2 – 118,9 |
+| Attente 1 ms · stock de 4 096 · 1 lecteur | 3 | 256 threads virtuels | 119,7 | 119,3 – 119,9 |
+| Attente 1 ms · stock de 4 096 · 1 lecteur | 4 | 4 096 threads virtuels | 194,6 | 194,5 – 200,1 |
 
 [summary.csv](../benchmarks/results-m4/supplements/virtual-workers/summary.csv)
 

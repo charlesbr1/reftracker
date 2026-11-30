@@ -531,35 +531,35 @@ One platform producer dispatches reusable 64 B instances to workers with blockin
 
 | Scenario | Rank | Mode | Publications/s | Observed range | Worker tasks/s | Allocated B/publication |
 |---|---|---|---|---|---|---|
-| Checksum · stock 64 · 1 reader | 1 | 1 platform | 5,688,526 | 5,376,937 – 5,705,873 | 5,688,526 | 0.2 |
-| Checksum · stock 64 · 1 reader | 2 | 1 virtual | 5,569,798 | 5,482,123 – 5,638,203 | 5,569,798 | 0.2 |
-| Checksum · stock 64 · 1 reader | 3 | 16 virtual | 2,564,117 | 2,306,792 – 2,683,578 | 2,564,117 | 25.2 |
-| Checksum · stock 64 · 1 reader | 4 | 1024 virtual | 2,124,355 | 1,890,578 – 2,227,224 | 2,124,355 | 63.0 |
-| Checksum · stock 64 · 1 reader | 5 | 256 virtual | 2,067,346 | 1,973,235 – 2,113,157 | 2,067,346 | 62.9 |
-| Checksum · stock 64 · 1 reader | 6 | 64 virtual | 1,960,690 | 1,909,339 – 2,035,767 | 1,960,690 | 61.2 |
-| Checksum · stock 64 · 1 reader | 7 | 4096 virtual | 1,700,888 | 1,690,871 – 1,711,201 | 1,700,888 | 65.9 |
-| Checksum · stock 64 · 1 reader | 8 | 16 platform | 754,966 | 751,065 – 757,457 | 754,966 | 32.6 |
-| Checksum · stock 64 · 1 reader | 9 | 64 platform | 682,530 | 677,436 – 694,618 | 682,530 | 32.1 |
-| Checksum · stock 64 · 1 reader | 10 | 256 platform | 446,299 | 433,307 – 449,293 | 446,299 | 32.7 |
-| Wait 1 ms · stock 64 · 1 reader | 1 | 4096 virtual | 41,955 | 41,855 – 42,007 | 41,955 | 174.9 |
-| Wait 1 ms · stock 64 · 1 reader | 2 | 1024 virtual | 41,859 | 41,821 – 42,073 | 41,859 | 170.4 |
-| Wait 1 ms · stock 64 · 1 reader | 3 | 64 virtual | 41,856 | 41,820 – 41,860 | 41,856 | 167.7 |
-| Wait 1 ms · stock 64 · 1 reader | 4 | 256 virtual | 41,813 | 41,767 – 41,847 | 41,813 | 169.9 |
-| Wait 1 ms · stock 64 · 1 reader | 5 | 64 platform | 40,546 | 40,111 – 41,126 | 40,546 | 30.9 |
-| Wait 1 ms · stock 64 · 1 reader | 6 | 256 platform | 38,744 | 38,236 – 39,272 | 38,744 | 36.2 |
-| Wait 1 ms · stock 64 · 1 reader | 7 | 16 platform | 10,783 | 10,763 – 10,838 | 10,783 | 9.1 |
-| Wait 1 ms · stock 64 · 1 reader | 8 | 16 virtual | 10,605 | 10,605 – 10,615 | 10,605 | 111.5 |
-| Wait 1 ms · stock 64 · 1 reader | 9 | 1 platform | 666 | 665 – 668 | 666 | 97.3 |
-| Wait 1 ms · stock 64 · 1 reader | 10 | 1 virtual | 656 | 654 – 657 | 656 | 209.7 |
-| Checksum · stock 64 · 4 readers | 1 | 16 virtual | 2,020,637 | 1,973,788 – 2,033,060 | 8,082,546 | 54.3 |
-| Checksum · stock 64 · 4 readers | 2 | 256 virtual | 1,079,081 | 1,055,890 – 1,128,924 | 4,316,322 | 228.9 |
-| Checksum · stock 64 · 4 readers | 3 | 4096 virtual | 961,520 | 880,072 – 982,598 | 3,846,082 | 234.4 |
-| Checksum · stock 64 · 4 readers | 4 | 16 platform | 195,791 | 193,766 – 197,482 | 783,166 | 126.2 |
-| Checksum · stock 64 · 4 readers | 5 | 256 platform | 115,453 | 110,735 – 116,766 | 461,813 | 128.2 |
-| Wait 1 ms · stock 4,096 · 1 reader | 1 | 4096 virtual | 1,145,720 | 802,550 – 1,174,401 | 1,145,720 | 194.6 |
-| Wait 1 ms · stock 4,096 · 1 reader | 2 | 1024 virtual | 923,585 | 876,093 – 928,935 | 923,585 | 118.5 |
-| Wait 1 ms · stock 4,096 · 1 reader | 3 | 256 virtual | 187,164 | 186,337 – 187,763 | 187,164 | 119.7 |
-| Wait 1 ms · stock 4,096 · 1 reader | 4 | 256 platform | 177,243 | 176,639 – 177,618 | 177,243 | 3.6 |
+| Checksum · stock 64 · 1 reader | 1 | 1 platform worker | 5,688,526 | 5,376,937 – 5,705,873 | 5,688,526 | 0.2 |
+| Checksum · stock 64 · 1 reader | 2 | 1 virtual worker | 5,569,798 | 5,482,123 – 5,638,203 | 5,569,798 | 0.2 |
+| Checksum · stock 64 · 1 reader | 3 | 16 virtual workers | 2,564,117 | 2,306,792 – 2,683,578 | 2,564,117 | 25.2 |
+| Checksum · stock 64 · 1 reader | 4 | 1,024 virtual workers | 2,124,355 | 1,890,578 – 2,227,224 | 2,124,355 | 63.0 |
+| Checksum · stock 64 · 1 reader | 5 | 256 virtual workers | 2,067,346 | 1,973,235 – 2,113,157 | 2,067,346 | 62.9 |
+| Checksum · stock 64 · 1 reader | 6 | 64 virtual workers | 1,960,690 | 1,909,339 – 2,035,767 | 1,960,690 | 61.2 |
+| Checksum · stock 64 · 1 reader | 7 | 4,096 virtual workers | 1,700,888 | 1,690,871 – 1,711,201 | 1,700,888 | 65.9 |
+| Checksum · stock 64 · 1 reader | 8 | 16 platform workers | 754,966 | 751,065 – 757,457 | 754,966 | 32.6 |
+| Checksum · stock 64 · 1 reader | 9 | 64 platform workers | 682,530 | 677,436 – 694,618 | 682,530 | 32.1 |
+| Checksum · stock 64 · 1 reader | 10 | 256 platform workers | 446,299 | 433,307 – 449,293 | 446,299 | 32.7 |
+| Wait 1 ms · stock 64 · 1 reader | 1 | 4,096 virtual workers | 41,955 | 41,855 – 42,007 | 41,955 | 174.9 |
+| Wait 1 ms · stock 64 · 1 reader | 2 | 1,024 virtual workers | 41,859 | 41,821 – 42,073 | 41,859 | 170.4 |
+| Wait 1 ms · stock 64 · 1 reader | 3 | 64 virtual workers | 41,856 | 41,820 – 41,860 | 41,856 | 167.7 |
+| Wait 1 ms · stock 64 · 1 reader | 4 | 256 virtual workers | 41,813 | 41,767 – 41,847 | 41,813 | 169.9 |
+| Wait 1 ms · stock 64 · 1 reader | 5 | 64 platform workers | 40,546 | 40,111 – 41,126 | 40,546 | 30.9 |
+| Wait 1 ms · stock 64 · 1 reader | 6 | 256 platform workers | 38,744 | 38,236 – 39,272 | 38,744 | 36.2 |
+| Wait 1 ms · stock 64 · 1 reader | 7 | 16 platform workers | 10,783 | 10,763 – 10,838 | 10,783 | 9.1 |
+| Wait 1 ms · stock 64 · 1 reader | 8 | 16 virtual workers | 10,605 | 10,605 – 10,615 | 10,605 | 111.5 |
+| Wait 1 ms · stock 64 · 1 reader | 9 | 1 platform worker | 666 | 665 – 668 | 666 | 97.3 |
+| Wait 1 ms · stock 64 · 1 reader | 10 | 1 virtual worker | 656 | 654 – 657 | 656 | 209.7 |
+| Checksum · stock 64 · 4 readers | 1 | 16 virtual workers | 2,020,637 | 1,973,788 – 2,033,060 | 8,082,546 | 54.3 |
+| Checksum · stock 64 · 4 readers | 2 | 256 virtual workers | 1,079,081 | 1,055,890 – 1,128,924 | 4,316,322 | 228.9 |
+| Checksum · stock 64 · 4 readers | 3 | 4,096 virtual workers | 961,520 | 880,072 – 982,598 | 3,846,082 | 234.4 |
+| Checksum · stock 64 · 4 readers | 4 | 16 platform workers | 195,791 | 193,766 – 197,482 | 783,166 | 126.2 |
+| Checksum · stock 64 · 4 readers | 5 | 256 platform workers | 115,453 | 110,735 – 116,766 | 461,813 | 128.2 |
+| Wait 1 ms · stock 4,096 · 1 reader | 1 | 4,096 virtual workers | 1,145,720 | 802,550 – 1,174,401 | 1,145,720 | 194.6 |
+| Wait 1 ms · stock 4,096 · 1 reader | 2 | 1,024 virtual workers | 923,585 | 876,093 – 928,935 | 923,585 | 118.5 |
+| Wait 1 ms · stock 4,096 · 1 reader | 3 | 256 virtual workers | 187,164 | 186,337 – 187,763 | 187,164 | 119.7 |
+| Wait 1 ms · stock 4,096 · 1 reader | 4 | 256 platform workers | 177,243 | 176,639 – 177,618 | 177,243 | 3.6 |
 
 [summary.csv](../benchmarks/results-m4/supplements/virtual-workers/summary.csv)
 
@@ -571,35 +571,35 @@ One platform producer dispatches reusable 64 B instances to workers with blockin
 
 | Scenario | Rank | Mode | Allocated B/publication | Observed range |
 |---|---|---|---|---|
-| Checksum · stock 64 · 1 reader | 1 | 1 virtual | 0.2 | 0.2 – 0.3 |
-| Checksum · stock 64 · 1 reader | 2 | 1 platform | 0.2 | 0.1 – 0.3 |
-| Checksum · stock 64 · 1 reader | 3 | 16 virtual | 25.2 | 24.5 – 26.1 |
-| Checksum · stock 64 · 1 reader | 4 | 64 platform | 32.1 | 32.0 – 32.8 |
-| Checksum · stock 64 · 1 reader | 5 | 16 platform | 32.6 | 32.6 – 32.7 |
-| Checksum · stock 64 · 1 reader | 6 | 256 platform | 32.7 | 32.5 – 33.0 |
-| Checksum · stock 64 · 1 reader | 7 | 64 virtual | 61.2 | 61.2 – 61.6 |
-| Checksum · stock 64 · 1 reader | 8 | 256 virtual | 62.9 | 62.8 – 63.7 |
-| Checksum · stock 64 · 1 reader | 9 | 1024 virtual | 63.0 | 62.5 – 64.2 |
-| Checksum · stock 64 · 1 reader | 10 | 4096 virtual | 65.9 | 65.9 – 66.5 |
-| Wait 1 ms · stock 64 · 1 reader | 1 | 16 platform | 9.1 | 8.9 – 9.1 |
-| Wait 1 ms · stock 64 · 1 reader | 2 | 64 platform | 30.9 | 30.2 – 31.5 |
-| Wait 1 ms · stock 64 · 1 reader | 3 | 256 platform | 36.2 | 35.8 – 36.3 |
-| Wait 1 ms · stock 64 · 1 reader | 4 | 1 platform | 97.3 | 97.3 |
-| Wait 1 ms · stock 64 · 1 reader | 5 | 16 virtual | 111.5 | 111.4 – 111.8 |
-| Wait 1 ms · stock 64 · 1 reader | 6 | 64 virtual | 167.7 | 167.7 |
-| Wait 1 ms · stock 64 · 1 reader | 7 | 256 virtual | 169.9 | 169.4 – 171.1 |
-| Wait 1 ms · stock 64 · 1 reader | 8 | 1024 virtual | 170.4 | 169.5 – 170.5 |
-| Wait 1 ms · stock 64 · 1 reader | 9 | 4096 virtual | 174.9 | 171.8 – 176.1 |
-| Wait 1 ms · stock 64 · 1 reader | 10 | 1 virtual | 209.7 | 209.7 – 210.3 |
-| Checksum · stock 64 · 4 readers | 1 | 16 virtual | 54.3 | 52.1 – 59.5 |
-| Checksum · stock 64 · 4 readers | 2 | 16 platform | 126.2 | 123.2 – 127.3 |
-| Checksum · stock 64 · 4 readers | 3 | 256 platform | 128.2 | 127.4 – 128.2 |
-| Checksum · stock 64 · 4 readers | 4 | 256 virtual | 228.9 | 227.8 – 228.9 |
-| Checksum · stock 64 · 4 readers | 5 | 4096 virtual | 234.4 | 234.2 – 234.7 |
-| Wait 1 ms · stock 4,096 · 1 reader | 1 | 256 platform | 3.6 | 3.6 – 3.7 |
-| Wait 1 ms · stock 4,096 · 1 reader | 2 | 1024 virtual | 118.5 | 117.2 – 118.9 |
-| Wait 1 ms · stock 4,096 · 1 reader | 3 | 256 virtual | 119.7 | 119.3 – 119.9 |
-| Wait 1 ms · stock 4,096 · 1 reader | 4 | 4096 virtual | 194.6 | 194.5 – 200.1 |
+| Checksum · stock 64 · 1 reader | 1 | 1 virtual worker | 0.2 | 0.2 – 0.3 |
+| Checksum · stock 64 · 1 reader | 2 | 1 platform worker | 0.2 | 0.1 – 0.3 |
+| Checksum · stock 64 · 1 reader | 3 | 16 virtual workers | 25.2 | 24.5 – 26.1 |
+| Checksum · stock 64 · 1 reader | 4 | 64 platform workers | 32.1 | 32.0 – 32.8 |
+| Checksum · stock 64 · 1 reader | 5 | 16 platform workers | 32.6 | 32.6 – 32.7 |
+| Checksum · stock 64 · 1 reader | 6 | 256 platform workers | 32.7 | 32.5 – 33.0 |
+| Checksum · stock 64 · 1 reader | 7 | 64 virtual workers | 61.2 | 61.2 – 61.6 |
+| Checksum · stock 64 · 1 reader | 8 | 256 virtual workers | 62.9 | 62.8 – 63.7 |
+| Checksum · stock 64 · 1 reader | 9 | 1,024 virtual workers | 63.0 | 62.5 – 64.2 |
+| Checksum · stock 64 · 1 reader | 10 | 4,096 virtual workers | 65.9 | 65.9 – 66.5 |
+| Wait 1 ms · stock 64 · 1 reader | 1 | 16 platform workers | 9.1 | 8.9 – 9.1 |
+| Wait 1 ms · stock 64 · 1 reader | 2 | 64 platform workers | 30.9 | 30.2 – 31.5 |
+| Wait 1 ms · stock 64 · 1 reader | 3 | 256 platform workers | 36.2 | 35.8 – 36.3 |
+| Wait 1 ms · stock 64 · 1 reader | 4 | 1 platform worker | 97.3 | 97.3 |
+| Wait 1 ms · stock 64 · 1 reader | 5 | 16 virtual workers | 111.5 | 111.4 – 111.8 |
+| Wait 1 ms · stock 64 · 1 reader | 6 | 64 virtual workers | 167.7 | 167.7 |
+| Wait 1 ms · stock 64 · 1 reader | 7 | 256 virtual workers | 169.9 | 169.4 – 171.1 |
+| Wait 1 ms · stock 64 · 1 reader | 8 | 1,024 virtual workers | 170.4 | 169.5 – 170.5 |
+| Wait 1 ms · stock 64 · 1 reader | 9 | 4,096 virtual workers | 174.9 | 171.8 – 176.1 |
+| Wait 1 ms · stock 64 · 1 reader | 10 | 1 virtual worker | 209.7 | 209.7 – 210.3 |
+| Checksum · stock 64 · 4 readers | 1 | 16 virtual workers | 54.3 | 52.1 – 59.5 |
+| Checksum · stock 64 · 4 readers | 2 | 16 platform workers | 126.2 | 123.2 – 127.3 |
+| Checksum · stock 64 · 4 readers | 3 | 256 platform workers | 128.2 | 127.4 – 128.2 |
+| Checksum · stock 64 · 4 readers | 4 | 256 virtual workers | 228.9 | 227.8 – 228.9 |
+| Checksum · stock 64 · 4 readers | 5 | 4,096 virtual workers | 234.4 | 234.2 – 234.7 |
+| Wait 1 ms · stock 4,096 · 1 reader | 1 | 256 platform workers | 3.6 | 3.6 – 3.7 |
+| Wait 1 ms · stock 4,096 · 1 reader | 2 | 1,024 virtual workers | 118.5 | 117.2 – 118.9 |
+| Wait 1 ms · stock 4,096 · 1 reader | 3 | 256 virtual workers | 119.7 | 119.3 – 119.9 |
+| Wait 1 ms · stock 4,096 · 1 reader | 4 | 4,096 virtual workers | 194.6 | 194.5 – 200.1 |
 
 [summary.csv](../benchmarks/results-m4/supplements/virtual-workers/summary.csv)
 

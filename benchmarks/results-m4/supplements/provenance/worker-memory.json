@@ -1,0 +1,33 @@
+{
+  "source_sha256": "44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709",
+  "fixture_sha256": "5700ee6c1784d8e37fed53938c870f9c929e7fbbdc2a9df4fa6cec087bb092bb",
+  "java": "java 27.0.1.1 2026-11-17\nJava(TM) SE Runtime Environment (build 27.0.1.1+4-22)\nJava HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing)",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "vm_args": [
+    "-Xms128m",
+    "-Xmx128m",
+    "-XX:+UseG1GC",
+    "-XX:-ExplicitGCInvokesConcurrent",
+    "-XX:-DisableExplicitGC"
+  ],
+  "stock": {
+    "stock_instances": 16,
+    "payload_bytes": 64,
+    "worker_mailbox_capacity": 16
+  },
+  "rounds": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "worker_counts": [
+    0,
+    2,
+    16,
+    32,
+    64
+  ],
+  "seed": 4206,
+  "samples": 5
+}

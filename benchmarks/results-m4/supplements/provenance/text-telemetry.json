@@ -1,0 +1,163 @@
+{
+  "configuration": {
+    "provenance": {
+      "java_version": "java 27.0.1.1 2026-11-17\nJava(TM) SE Runtime Environment (build 27.0.1.1+4-22)\nJava HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing)",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "performance_cores": 4,
+        "efficiency_cores": 6,
+        "memory_bytes": 17179869184,
+        "model": "Mac16,10",
+        "system": "Darwin",
+        "system_version": "27.0.1",
+        "system_build": "26A434",
+        "architecture": "arm64"
+      },
+      "source_sha256": "44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709",
+      "fixture_sha256": "348f2b1d55da543168e499889dcb219fe3548f91a807fd4a14e2628435a7fd07",
+      "common_runner_sha256": "b7d43d56bbed159a25c6433f7bcf3bd7b16b6002ae3439a67ee4e6bb4f73bcf6",
+      "window": 16,
+      "reader_threads": 2,
+      "ndjson_row_bytes": 64
+    },
+    "cases": [
+      {
+        "name": "telemetry-4096-pooledBuilder",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "4096",
+          "mode": "pooledBuilder"
+        }
+      },
+      {
+        "name": "telemetry-4096-scratchString",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "4096",
+          "mode": "scratchString"
+        }
+      },
+      {
+        "name": "telemetry-4096-slotBuilder",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "4096",
+          "mode": "slotBuilder"
+        }
+      },
+      {
+        "name": "telemetry-16384-pooledBuilder",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "16384",
+          "mode": "pooledBuilder"
+        }
+      },
+      {
+        "name": "telemetry-16384-scratchString",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "16384",
+          "mode": "scratchString"
+        }
+      },
+      {
+        "name": "telemetry-16384-slotBuilder",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "16384",
+          "mode": "slotBuilder"
+        }
+      },
+      {
+        "name": "telemetry-65536-pooledBuilder",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "65536",
+          "mode": "pooledBuilder"
+        }
+      },
+      {
+        "name": "telemetry-65536-scratchString",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "65536",
+          "mode": "scratchString"
+        }
+      },
+      {
+        "name": "telemetry-65536-slotBuilder",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "65536",
+          "mode": "slotBuilder"
+        }
+      },
+      {
+        "name": "telemetry-262144-pooledBuilder",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "262144",
+          "mode": "pooledBuilder"
+        }
+      },
+      {
+        "name": "telemetry-262144-scratchString",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "262144",
+          "mode": "scratchString"
+        }
+      },
+      {
+        "name": "telemetry-262144-slotBuilder",
+        "benchmark": "bench.TelemetryFanout.fanout",
+        "pipelines": 1,
+        "parameters": {
+          "payloadBytes": "262144",
+          "mode": "slotBuilder"
+        }
+      }
+    ],
+    "rounds": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "seed": 768996,
+    "jvm_args": [
+      "-Xms128m",
+      "-Xmx128m",
+      "-XX:+UseG1GC"
+    ],
+    "jmh_args": [
+      "-f",
+      "1",
+      "-wi",
+      "3",
+      "-w",
+      "250ms",
+      "-i",
+      "4",
+      "-r",
+      "300ms",
+      "-foe",
+      "true",
+      "-prof",
+      "gc"
+    ]
+  }
+}

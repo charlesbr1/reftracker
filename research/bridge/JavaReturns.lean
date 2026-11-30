@@ -48,7 +48,7 @@ theorem retirement_sites : retirePaths.all retireAudit := by decide
 
 def dispatches (p : Path) := (p.filter (fun e => actionName e.2 == "recycle")).length
 
-private def parentTrue (p : Path) := has p 4 (args "ifeq no" ["@1"])
+def parentTrue (p : Path) := has p 4 (args "ifeq no" ["@1"])
 
 private def outerAudit (p : Path) : Bool :=
   let calls := p.filter (fun e => ["retire","recycle"].contains (actionName e.2))

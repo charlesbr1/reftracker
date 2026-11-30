@@ -61,7 +61,20 @@ public final class WorkerHandoff {
     static long processBatch(ArrayBlockingQueue<WorkItem> inbox, int messages, ToIntFunction<WorkItem> work)
             throws InterruptedException {
         long total = 0;
-        for (int i = 0; i < messages; i++) total += processOne(inbox, work);
+        RuntimeException failure = null;
+        ToIntFunction<WorkItem> read = work;
+        for (int i = 0; i < messages; i++) {
+            try {
+                total += processOne(inbox, read);
+            } catch (RuntimeException error) {
+                if (failure == null) {
+                    failure = error;
+                    // This finite stream still owes one return for each accepted publication.
+                    read = ignored -> 0;
+                }
+            }
+        }
+        if (failure != null) throw failure;
         return total;
     }
 

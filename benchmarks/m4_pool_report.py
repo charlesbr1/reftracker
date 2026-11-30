@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 from dataclasses import dataclass
 from itertools import product
 import json
@@ -10,11 +11,16 @@ from pathlib import Path
 from statistics import mean
 
 import m4_report as report
+from m4_batch_ownership import GROUP_SIZES, MODES as OWNERSHIP_MODES
 from m4_large_stock import PRODUCERS as LARGE_PRODUCERS, STOCKS as LARGE_STOCKS, validate_heap
+from m4_spsc_capacity import CAPACITIES as SPSC_CAPACITIES, PAYLOADS as SPSC_PAYLOADS
+from m4_text_telemetry import MODES as TEXT_MODES, SIZES as TEXT_SIZES
+from m4_virtual_workers import CASES as WORKER_CASES, ROUNDS as WORKER_ROUNDS
 
 
 ROOT = Path(__file__).resolve().parents[1]
 BYTES_OP = report.Column(('Allocated B/op', 'Octets alloués/opération'), 3)
+CHECKOUTS = report.Column(('Checkouts/s', 'Emprunts/s'), 0, True)
 LABELS = {
     'arrayBlockingQueue': ('ArrayBlockingQueue', 'ArrayBlockingQueue'),
     'mpsc': ('JCTools MpscArrayQueue', 'JCTools MpscArrayQueue'),
@@ -35,7 +41,12 @@ LABELS = {
     'producer-64': ('64 producers', '64 producteurs'),
     'manual': ('Direct queue calls', 'Appels directs à la file'),
     'helper': ('PoolCheckout', 'PoolCheckout'),
+    'perMessage': ('RefTracker by message', 'RefTracker par message'),
+    'perGroup': ('RefTracker by group', 'RefTracker par groupe'),
 }
+LABELS.update({f'spsc-depth-{depth}': (f'{depth} slots' if depth > 1 else '1 slot',
+                                       f'{depth} cases' if depth > 1 else '1 case')
+               for depth in SPSC_CAPACITIES})
 
 
 @dataclass(frozen=True)
@@ -87,7 +98,8 @@ def pipeline_label(size, pipelines):
 
 def experiments(include_parity=False, include_minimal_transport=False, include_ring_scale=False,
                 include_pool_topology=False, include_multi_producer=False, include_ring_producers=False,
-                include_large_stock=False, include_checkout_policy=False):
+                include_large_stock=False, include_checkout_policy=False, include_telemetry=False,
+                include_spsc_capacity=False, include_batch_ownership=False):
     rounds = range(1, 5)
     modes = ('arrayBlockingQueue', 'mpsc', 'bitmap', 'drainedBitmap', 'flags')
     stock = tuple(Scenario(pipeline_label(size, pipelines), tuple(Case(
@@ -111,6 +123,10 @@ def experiments(include_parity=False, include_minimal_transport=False, include_r
     yield transport_experiment(rounds, minimal=False)
     if include_minimal_transport:
         yield transport_experiment(rounds, minimal=True)
+    if include_spsc_capacity:
+        yield spsc_capacity_experiment(rounds)
+    if include_batch_ownership:
+        yield batch_ownership_experiment(rounds)
     if include_ring_scale:
         yield ring_scale_experiment(rounds)
     if include_pool_topology:
@@ -123,6 +139,8 @@ def experiments(include_parity=False, include_minimal_transport=False, include_r
         yield large_stock_experiment(rounds)
     if include_checkout_policy:
         yield checkout_policy_experiment(rounds)
+    if include_telemetry:
+        yield telemetry_experiment(rounds)
 
 
 def ring_scale_experiment(rounds):
@@ -215,7 +233,7 @@ def multi_producer_experiment(rounds):
          'puis vérifie 64 octets et rend l’instance avant son prochain emprunt. Chaque producteur détient sa propre '
          'instance pendant le traitement. Cette boucle utilise le pool directement. Le cas avec un seul producteur '
          'sert de témoin apparié.'),
-        report.VOLUME, tuple(scenarios), rounds,
+        CHECKOUTS, tuple(scenarios), rounds,
     )
 
 
@@ -239,7 +257,7 @@ def large_stock_experiment(rounds):
          'Le banc préalloue un stock ArrayBlockingQueue. Chacun des 1, 9 ou 64 producteurs JMH emprunte, remplit, '
          'vérifie et rend une instance à la fois. Le nombre d’instances limite à 64 Mio le total des charges utiles. '
          'Le tas G1 est réglé à 512 Mio. Le témoin utilise un seul producteur avec le même stock.'),
-        report.VOLUME, tuple(scenarios), rounds,
+        CHECKOUTS, tuple(scenarios), rounds,
     )
 
 
@@ -299,8 +317,93 @@ def checkout_policy_experiment(rounds):
          'Chaque producteur JMH possède sa propre ArrayBlockingQueue. À chaque opération, il remplit, vérifie et rend '
          'une instance de 64 octets. Chaque aide a pour témoin les appels équivalents à la file. Les deux chemins '
          'd’allocation utilisent le même fournisseur, avec le stock disponible puis vide. Les octets alloués par opération incluent l’instance temporaire.'),
-        report.VOLUME, tuple(scenarios), rounds,
+        CHECKOUTS, tuple(scenarios), rounds,
     )
+
+
+def telemetry_experiment(rounds):
+    scenarios = []
+    for size in TEXT_SIZES:
+        cases = tuple(Case(f'telemetry-{size}-{mode}', mode, 'baseline', 'bench.TelemetryFanout.fanout', 1,
+                           {'payloadBytes': str(size), 'mode': mode}, '128m') for mode in TEXT_MODES)
+        scenarios.append(Scenario(report.payload(size), cases, 'scratchString'))
+    note = (
+        'The producer formats ASCII NDJSON readings for refrigerated equipment. One worker routes each reading '
+        'by device and bay. The other checks timestamps, totals temperatures and fan speeds, and counts alarms. '
+        'All cases do the same work. The scratch builder publishes one immutable String per message. '
+        'The per-slot builder is reusable when both fixed readers have finished. The RefTracker pool uses two '
+        'independent rights to read the same mutable buffer while its content stays fixed.',
+        'Le producteur formate des relevés NDJSON pour du matériel de stockage frigorifique. Un worker répartit '
+        'les relevés par appareil et par baie. L’autre vérifie les horodatages, cumule les températures et les '
+        'vitesses des ventilateurs, puis compte les alertes. Les trois variantes effectuent le même travail. '
+        'Le builder local publie une String immuable par message. Le builder par case ressert après le passage '
+        'des deux lecteurs fixes. Le pool RefTracker leur donne deux droits sur le même buffer pendant la lecture.',
+    )
+    return Experiment('text-telemetry', 'pool-telemetry-throughput',
+                      ('NDJSON telemetry throughput', 'Débit pour des lots de télémétrie NDJSON'), note,
+                      report.VOLUME, tuple(scenarios), rounds)
+
+
+def telemetry_allocation(data):
+    directory = data / 'text-telemetry'
+    if not directory.is_dir():
+        return None
+    experiment = telemetry_experiment(range(1, 5))
+    panels = []
+    for scenario in experiment.scenarios:
+        results = [report.result(case.mode, (run(case.path(directory, rnd), case).allocation
+                                             for rnd in experiment.rounds)) for case in scenario.cases]
+        panels.append(report.Panel(scenario.title, tuple(sorted(results, key=lambda row: row.values[0].median))))
+    return report.Section('pool-telemetry-allocation', ('NDJSON telemetry allocations', 'Allocations en télémétrie NDJSON'),
+                          experiment.note, (BYTES_OP,), tuple(panels), (experiment.directory,))
+
+
+def spsc_capacity_experiment(rounds):
+    scenarios = []
+    for size in SPSC_PAYLOADS:
+        cases = tuple(Case(
+            f'spsc-capacity-{depth}-{size}', f'spsc-depth-{depth}', 'baseline', 'bench.SpscCapacity.handoff',
+            1, {'capacity': str(depth), 'bytes': str(size)}, '256m',
+        ) for depth in SPSC_CAPACITIES)
+        scenarios.append(Scenario(report.payload(size), cases, 'spsc-depth-4'))
+    note = (
+        'One producer, one relay and one asynchronous reader use the same 128-instance pool at every depth. '
+        'The relay holds its slot until it returns its right. The asynchronous reader still checks the first '
+        'instance after the producer has made another 64 publications. Each result counts fully completed '
+        'messages under sustained load, with four slots as the paired control.',
+        'Un producteur, un relais et un lecteur asynchrone utilisent le même pool de 128 instances à toutes '
+        'les capacités. Le relais garde sa case jusqu’à la restitution de son droit. Le lecteur asynchrone '
+        'vérifie encore la première instance après 64 publications supplémentaires. Chaque résultat '
+        'compte les messages entièrement traités sous charge continue. Quatre cases servent de témoin apparié.',
+    )
+    return Experiment('spsc-capacity', 'pool-spsc-capacity', ('SPSC ring capacity', 'Capacité de l’anneau SPSC'),
+                      note, report.VOLUME, tuple(scenarios), rounds)
+
+
+def batch_ownership_experiment(rounds):
+    scenarios = []
+    for size in GROUP_SIZES:
+        cases = tuple(Case(
+            f'batch-ownership-{size}-{mode}', mode, 'baseline', 'bench.BatchOwnership.publish', 1,
+            {'groupSize': str(size), 'mode': mode}, '256m',
+        ) for mode in OWNERSHIP_MODES)
+        title = (f'{size} messages per group', f'{size} messages par groupe') if size > 1 else (
+            '1 message per group', '1 message par groupe')
+        scenarios.append(Scenario(title, cases, 'native'))
+    note = (
+        'Each Disruptor slot carries a group of 64 B messages. Three fixed readers check every byte. The paired '
+        'control uses Disruptor gating alone, while the other cases also track rights per message or per group. '
+        'Every mode reuses a group’s backing array together. These comparisons measure accounting costs within '
+        'each group size. Throughput counts completed messages.',
+        'Chaque case Disruptor contient un groupe de messages de 64 o. Trois lecteurs fixes vérifient tous '
+        'les octets. Le témoin apparié utilise seulement les séquences Disruptor. Les autres cas suivent '
+        'aussi les droits par message ou par groupe. Dans ce banc, chaque mode réutilise le tableau entier '
+        'd’un groupe. Les comparaisons mesurent le coût du suivi pour chaque taille de groupe. Le débit '
+        'compte les messages terminés.',
+    )
+    return Experiment('batch-ownership', 'pool-batch-ownership',
+                      ('Ownership by message or group', 'Droits par message ou par groupe'),
+                      note, report.VOLUME, tuple(scenarios), rounds)
 
 
 def parity_experiment(rounds):
@@ -401,7 +504,10 @@ def load(root, only=None):
                                   include_multi_producer=(root / 'multi-producer').is_dir(),
                                   include_ring_producers=(root / 'ring-producers').is_dir(),
                                   include_large_stock=(root / 'large-stock').is_dir(),
-                                  include_checkout_policy=(root / 'checkout-policy').is_dir()):
+                                  include_checkout_policy=(root / 'checkout-policy').is_dir(),
+                                  include_telemetry=(root / 'text-telemetry').is_dir(),
+                                  include_spsc_capacity=(root / 'spsc-capacity').is_dir(),
+                                  include_batch_ownership=(root / 'batch-ownership').is_dir()):
         if only is not None and experiment.directory not in only:
             continue
         directory = root / experiment.directory
@@ -444,6 +550,99 @@ def load(root, only=None):
     return tuple(sections), versions.pop(), sum(map(len, expected.values()))
 
 
+def virtual_worker_sections(data, versions):
+    directory = data / 'virtual-workers'
+    if not directory.is_dir():
+        return (), 0
+    layouts = {
+        ('64', 'checksum', '1'): ('Checksum · stock 64 · 1 reader', 'Somme de contrôle · stock de 64 · 1 lecteur'),
+        ('64', 'sleep1ms', '1'): ('Wait 1 ms · stock 64 · 1 reader', 'Attente 1 ms · stock de 64 · 1 lecteur'),
+        ('64', 'checksum', '4'): ('Checksum · stock 64 · 4 readers', 'Somme de contrôle · stock de 64 · 4 lecteurs'),
+        ('4096', 'sleep1ms', '1'): ('Wait 1 ms · stock 4,096 · 1 reader', 'Attente 1 ms · stock de 4 096 · 1 lecteur'),
+    }
+    results = {key: [] for key in layouts}
+    allocations = {key: [] for key in layouts}
+    expected = set()
+    with (directory / 'summary.csv').open(newline='', encoding='utf-8') as stream:
+        summary = {(row['max_instances_in_flight'], row['workload'], row['recipients_per_instance'],
+                    row['kind'], row['workers']): row
+                   for row in csv.DictReader(stream)}
+    for trial in WORKER_CASES:
+        parameters = trial.parameters
+        kind, workers = parameters['kind'], parameters['workers']
+        key = (parameters['stockSize'], parameters['workload'], parameters['fanout'])
+        mode = f'workers-{kind}-{workers}'
+        count = int(workers)
+        en = 'worker' if count == 1 else 'workers'
+        fr = 'thread' if count == 1 else 'threads'
+        name = ('natif' if kind == 'platform' else 'virtuel') + ('' if count == 1 else 's')
+        LABELS[mode] = (f'{report.fmt(count, 0, "en")} {kind} {en}', f'{report.fmt(count, 0, "fr")} {fr} {name}')
+        paths = [directory / f'{rnd}-{trial.name}-baseline.json' for rnd in WORKER_ROUNDS]
+        expected.update(paths)
+        case = Case(trial.name, mode, 'baseline', trial.benchmark, 1, parameters, '256m')
+        records = [run(path, case) for path in paths]
+        report.require(all((sample.jmh, sample.jvm) == versions for sample in records),
+                       f'{trial.name}: unexpected JMH or JVM version')
+        scores = [sample.score for sample in records]
+        allocated = [sample.allocation for sample in records]
+        recipients = int(parameters['fanout'])
+        result = report.result(mode, scores, (score * recipients for score in scores), allocated)
+        results[key].append(result)
+        allocations[key].append(report.result(mode, allocated))
+        row = summary.pop((*key, kind, workers))
+        report.require(int(row['forks']) == len(records)
+                       and isclose(float(row['median_instances_per_s']), result.values[0].median)
+                       and isclose(float(row['median_alloc_bytes_per_instance']), result.values[2].median),
+                       f'{trial.name}: summary differs from the independent JVM observations')
+    report.require(not summary and set(directory.glob('[1-9]*.json')) == expected,
+                   f'{directory}: unexpected set of worker measurements')
+
+    def panels(records, descending):
+        return tuple(report.Panel(title, tuple(sorted(records[key], key=lambda row: row.values[0].median,
+                                                     reverse=descending))) for key, title in layouts.items())
+
+    def observed(stock, workers, kind):
+        mode = f'workers-{kind}-{workers}'
+        return next(row.values[0].median for row in results[stock, 'sleep1ms', '1'] if row.mode == mode)
+
+    capped = observed('64', 4096, 'virtual')
+    large = observed('4096', 4096, 'virtual')
+    note = (
+        'One platform producer dispatches reusable 64 B instances to workers with blocking queues. Workers '
+        'verify the payload and return their rights. The wait workload adds a simulated 1 ms wait while the '
+        'worker still owns its instance. Each panel uses the indicated number of stock instances and '
+        'recipients per publication. Three independent JVMs per cell. The highest worker count is 256 '
+        'platform threads and 4,096 virtual threads. Task rates are the publication rate times the number '
+        'of recipients. Every task is checked at drain. Allocation is measured across the JVM.',
+        'Un producteur natif confie des instances de 64 o à des workers qui attendent dans des files bloquantes. '
+        'Les workers vérifient la charge utile et rendent leurs droits. Le scénario d’attente ajoute une '
+        'attente simulée de 1 ms pendant laquelle le worker garde son droit. Chaque panneau indique la capacité '
+        'du stock et le nombre de destinataires par envoi. Trois JVM indépendantes par cas. Les essais vont '
+        'jusqu’à 256 threads natifs et 4 096 threads virtuels. Le débit des tâches est calculé à partir du débit '
+        'des publications et du nombre de destinataires. Le banc vérifie toutes les tâches à la fin. '
+        'L’allocation est mesurée sur toute la JVM.',
+    )
+    throughput_note = (
+        f'{note[0]} With 4,096 virtual workers and the simulated wait, a stock of 64 instances delivers '
+        f'{report.fmt(capped, 0, "en")} publications/s. Increasing the stock to 4,096 instances raises '
+        f'the rate to {report.fmt(large, 0, "en")} publications/s.',
+        f'{note[1]} Avec 4 096 workers virtuels et l’attente simulée, un stock de 64 instances donne '
+        f'{report.fmt(capped, 0, "fr")} publications/s. Un stock de 4 096 instances porte ce débit '
+        f'à {report.fmt(large, 0, "fr")} publications/s.',
+    )
+    summary_path = ('virtual-workers/summary.csv',)
+    publications = report.Column(('Publications/s', 'Publications/s'), 0, True)
+    tasks = report.Column(('Worker tasks/s', 'Tâches/s'), 0, True)
+    publication_allocation = report.Column(('Allocated B/publication', 'Octets alloués/publication'), 1)
+    throughput = report.Section('pool-virtual-workers', ('Platform and virtual worker throughput',
+                                                        'Débit des workers natifs et virtuels'),
+                                throughput_note, (publications, tasks, publication_allocation), panels(results, True), summary_path)
+    allocation = report.Section('pool-virtual-allocations', ('Platform and virtual worker allocations',
+                                                            'Allocations des workers natifs et virtuels'),
+                                 note, (publication_allocation,), panels(allocations, False), summary_path)
+    return (throughput, allocation), len(expected)
+
+
 def signed(value, lang):
     text = f'{value:+.1f}' if round(value, 1) else '0.0'
     return text.replace('.', ',') if lang == 'fr' else text
@@ -465,17 +664,17 @@ def ranked_table(section, lang):
                       report.fmt(allocation.median, 3, lang), signed(paired.median, lang),
                       f'{signed(paired.minimum, lang)} – {signed(paired.maximum, lang)}']
             fields.extend(report.fmt(value.median, 0, lang) for value in other)
-            if item.mode in ('sole-fused', 'tracked'):
+            if report.reftracker(item.mode):
                 fields = [report.bold(field) for field in fields]
             rows.append((report.localized(panel.title, lang), str(place), *fields))
     return report.md_table(heading, rows)
 
 
-def document(sections, footprint, versions, count, data, docs, lang):
-    title = report.localized(('RefTracker 0.9 pool experiments on Apple M4', 'Expériences RefTracker 0.9 sur le pool, Apple M4'), lang)
+def document(sections, extra_sections, versions, count, data, docs, lang):
+    title = report.localized(('Pools, transports and workers on Apple M4', 'Pools, transports et workers sur Apple M4'), lang)
     nav = report.localized((
-        'English · [Français](benchmarks-m4-pool.fr.md) · [Full M4 campaign](benchmarks-m4.md)',
-        '[English](benchmarks-m4-pool.md) · Français · [Campagne M4 complète](benchmarks-m4.fr.md)',
+        'English · [Français](benchmarks-m4-pool.fr.md) · [Full M4 campaign](benchmarks-m4.md) · [Memory guide](footprint.md)',
+        '[English](benchmarks-m4-pool.md) · Français · [Campagne M4 complète](benchmarks-m4.fr.md) · [Guide mémoire](footprint.fr.md)',
     ), lang)
     intro = report.localized((
         f'These focused comparisons use {count} independent JVMs, JMH {versions[0]} and HotSpot {versions[1]}. '
@@ -490,7 +689,10 @@ def document(sections, footprint, versions, count, data, docs, lang):
         'Trois pipelines indépendants utilisent neuf threads applicatifs actifs et trois stocks séparés. '
         'Le classement peut varier entre rondes lorsque les résultats sont proches.',
     ), lang)
-    parts = [f'# {title}', nav, intro]
+    contents = [report.localized(section.title, lang) for section in (*sections, *extra_sections)]
+    toc = '\n'.join(f'- [{name}](#{report.anchor(name)})' for name in contents)
+    result_heading = report.localized(('## Results by workload', '## Résultats par scénario'), lang)
+    parts = [f'# {title}', nav, intro, result_heading, toc]
     for section in sections:
         title = report.localized(section.title, lang)
         image = report.render_chart(section, lang, docs / 'charts')
@@ -498,17 +700,31 @@ def document(sections, footprint, versions, count, data, docs, lang):
         path, = section.files
         parts.extend((f'## {title}', report.localized(section.note, lang), f'![{title}](charts/{image})',
                       ranked_table(section, lang), f'[{sources}]({report.link_to(data / path, docs)})'))
-    if footprint:
-        title = report.localized(footprint.title, lang)
-        image = report.render_chart(footprint, lang, docs / 'charts')
-        parts.extend((f'## {title}', report.localized(footprint.note, lang), f'![{title}](charts/{image})',
-                      report.summary_table(footprint, lang), report.data_links(data, footprint.files, docs)))
+    for section in extra_sections:
+        title = report.localized(section.title, lang)
+        image = report.render_chart(section, lang, docs / 'charts')
+        parts.extend((f'## {title}', report.localized(section.note, lang), f'![{title}](charts/{image})',
+                      report.summary_table(section, lang), report.data_links(data, section.files, docs)))
     parts.append(report.localized((
         '[Reproduce the stock and transport measurements](../benchmarks/m4_supplements.py) · '
+        '[Sweep SPSC capacity](../benchmarks/m4_spsc_capacity.py) · '
+        '[Compare ownership by group](../benchmarks/m4_batch_ownership.py) · '
+        '[Reproduce NDJSON telemetry](../benchmarks/m4_text_telemetry.py) · '
+        '[Reproduce platform and virtual worker throughput](../benchmarks/m4_virtual_workers.py) · '
         '[Tracker and transport footprint](footprint.md)',
         '[Reproduire les mesures de stock et de transport](../benchmarks/m4_supplements.py) · '
+        '[Faire varier la capacité SPSC](../benchmarks/m4_spsc_capacity.py) · '
+        '[Comparer les droits par groupe](../benchmarks/m4_batch_ownership.py) · '
+        '[Reproduire la télémétrie NDJSON](../benchmarks/m4_text_telemetry.py) · '
+        '[Reproduire les mesures de débit avec des threads natifs et virtuels](../benchmarks/m4_virtual_workers.py) · '
         '[Empreinte du tracker et des transports](footprint.fr.md)',
     ), lang))
+    if (data / 'spsc-capacity').is_dir():
+        parts.append(report.localized((
+            'With `JAVA_HOME` set, reproduce both SPSC payload sizes from the repository root.',
+            'Avec `JAVA_HOME` renseigné, reproduire les deux tailles de messages SPSC depuis la racine du dépôt.',
+        ), lang))
+        parts.append('```sh\npython3 benchmarks/m4_spsc_capacity.py --payloads 64 4096\n```')
     return '\n\n'.join(parts) + '\n'
 
 
@@ -520,15 +736,18 @@ def main():
     args = parser.parse_args()
     data, docs = args.data.resolve(), args.docs.resolve()
     sections, versions, count = load(data)
-    footprint = large_stock_footprint(data)
+    extras = tuple(section for section in (large_stock_footprint(data), telemetry_allocation(data)) if section)
+    virtual, worker_trials = virtual_worker_sections(data, versions)
+    extras += virtual
+    count += worker_trials
     if args.validate_only:
         print(f'{count} supplemental trials validated')
         return
     report.NAMES.update(LABELS)
     (docs / 'charts').mkdir(parents=True, exist_ok=True)
     for lang, name in (('en', 'benchmarks-m4-pool.md'), ('fr', 'benchmarks-m4-pool.fr.md')):
-        (docs / name).write_text(document(sections, footprint, versions, count, data, docs, lang), encoding='utf-8')
-    print(f'{count} supplemental trials · {len(sections) * 2} SVG graphs')
+        (docs / name).write_text(document(sections, extras, versions, count, data, docs, lang), encoding='utf-8')
+    print(f'{count} supplemental trials · {(len(sections) + len(extras)) * 2} SVG graphs')
 
 
 if __name__ == '__main__':

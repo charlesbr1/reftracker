@@ -1,0 +1,850 @@
+{
+  "configuration": {
+    "provenance": {
+      "java_version": "java 27.0.1.1 2026-11-17\nJava(TM) SE Runtime Environment (build 27.0.1.1+4-22)\nJava HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing)",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "performance_cores": 4,
+        "efficiency_cores": 6,
+        "memory_bytes": 17179869184,
+        "model": "Mac16,10",
+        "system": "Darwin",
+        "system_version": "27.0.1",
+        "system_build": "26A434",
+        "architecture": "arm64"
+      },
+      "source_sha256": "44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709",
+      "fixture_sha256": {
+        "HybridTransport.java": "ab0cc9b74c21e8e52e8c85165512a3ff99aceb571e0835f7a83a4426b636fb82",
+        "MinimalTransport.java": "92619db39b72f352bd716bf4eed8333329b8b3f96f12fc6f93e8d33832784f93",
+        "MultiProducerPool.java": "39668a0db58b1b79db2de7cdbf0dd804f2870ccfbca5abbb1c3b6cce0df0dbe2",
+        "PoolTopology.java": "7e38f6a562cf273d8d969d47c8f3fad3d493673f3841760fa1d16b12324b1904",
+        "ScalableRingFanout.java": "84d06030fe8e45b95e516e923fb133b77cc3057c47f7787bcdf9ba519b39a9e1",
+        "StockPipeline.java": "f002aaa059ea11ca8272b25e59a7ae350ea60f406a0cf9ece59131a5f769bc84"
+      }
+    },
+    "cases": [
+      {
+        "name": "ring-producers-1-64-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-64-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-64-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-64-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-64-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-64-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-4096-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-4096-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-4096-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-4096-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-4096-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-1-4096-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 1,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-64-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-64-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-64-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-64-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-64-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-64-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-4096-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-4096-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-4096-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-4096-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-4096-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-3-4096-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 3,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-64-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-64-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-64-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-64-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-64-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-64-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-4096-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-4096-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-4096-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-4096-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-4096-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-9-4096-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 9,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-64-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-64-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-64-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-64-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-64-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-64-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-4096-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-4096-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-4096-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-4096-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-4096-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-16-4096-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 16,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-64-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-64-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-64-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-64-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-64-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-64-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-4096-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-4096-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-4096-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-4096-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-4096-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-32-4096-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 32,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-64-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-64-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-64-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-64-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-64-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-64-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "64",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-4096-native",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "native",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-4096-tracked",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "tracked",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-4096-monitor",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "monitor",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-4096-netty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "netty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-4096-jetty",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "jetty",
+          "publication": "multi"
+        }
+      },
+      {
+        "name": "ring-producers-64-4096-gc",
+        "benchmark": "bench.ScalableRingFanout.publish",
+        "pipelines": 64,
+        "parameters": {
+          "readers": "3",
+          "size": "4096",
+          "mode": "gc",
+          "publication": "multi"
+        }
+      }
+    ],
+    "rounds": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "seed": 768996,
+    "jvm_args": [
+      "-Xms256m",
+      "-Xmx256m",
+      "-XX:+UseG1GC"
+    ],
+    "jmh_args": [
+      "-f",
+      "1",
+      "-wi",
+      "3",
+      "-w",
+      "250ms",
+      "-i",
+      "4",
+      "-r",
+      "300ms",
+      "-foe",
+      "true",
+      "-prof",
+      "gc"
+    ]
+  }
+}

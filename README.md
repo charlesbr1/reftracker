@@ -2,30 +2,36 @@
 
 English · [Français](README.fr.md)
 
-RefTracker helps you manage a **pool of reusable object instances** shared across Java threads. Your application creates the instances and supplies the pool. On each checkout, a worker can transfer its right to another task or retain an extra right and keep using the instance.
+RefTracker manages the lifetime of **pooled Java instances shared across threads**. A slow task can keep using one instance while others return to the pool and are borrowed again. Your application creates the instances and owns the pool. The final return calls your `release()` method so you can recycle that instance immediately, without waiting for a garbage collection.
 
-**Recycling a pooled instance does not require a garbage collection.** As soon as the last holder returns its right, RefTracker calls `release()` and your code puts the same instance back in the pool. The next checkout reuses that already allocated object. Other allocations in the application can still trigger a JVM collection.
+A worker can transfer its right to use an instance or reserve additional rights for other workers. Optional checkout IDs let a delayed task verify that the instance is still in the expected checkout.
 
-**Java 21+ · no runtime dependencies.** Once initialized, the direct handoff is garbage-less, with **0 locks, 0 tracker allocations per task, 0 payload copies**. Its counter is *wait-free* assuming bounded atomic primitives. Your queue and recycle callback determine how instances are acquired and returned. The example uses locking queues.
+**Java 21+ · no runtime dependencies.** Direct handoff after initialization uses **0 tracker locks, 0 tracker allocations per task and 0 payload copies**. The application chooses the queue and recycling callback. The example uses locking queues.
 
-[Run the example](#build-and-verify) · [API](#api) · [Interactive walkthrough](https://charlesbr1.github.io/reftracker/architecture-interactive.html#en) · [Architecture](docs/architecture.md) · [Choosing a pool](#when-to-use-it) · [Mac mini M4 benchmarks](docs/benchmarks-m4.md) · [Verification](docs/verification.md)
+[Run the example](#build-and-verify) · [Interactive walkthrough](https://charlesbr1.github.io/reftracker/architecture-interactive.html#en) · [API](#api) · [M4 benchmarks](docs/benchmarks-m4.md) · [Architecture](docs/architecture.md) · [Choosing a pool](#when-to-use-it) · [Verification](docs/verification.md)
 
 ## Performance on the Mac mini M4
+
+With a **1 MiB** payload, an asynchronous reader checksums the entire payload after its ring slot has been reused. RefTracker completes **3,080 messages/s** with **23 B allocated/message**. Netty also completes **3,080 messages/s**. With fresh instances, the pipeline completes **2,992 messages/s** and allocates **1,048,639 B/message**. [Asynchronous handoff method and results](docs/async-handoff.md)
+
+With 64 producers borrowing, filling, checking and returning 64 B instances, a shared pool of 64 instances handles **19.9 million checkouts/s**. A pool of one instance handles **2.8 million/s** under the same workload. [Concurrent checkout results](docs/benchmarks-m4-pool.md#concurrent-producers-on-one-pool)
+
+In a separate fixed-reader test, one producer publishes through a Disruptor ring and three readers each scan the whole payload. The figures count messages completed by all three readers. [Fixed-reader method](docs/benchmarks.md)
 
 | One publisher, three fixed readers | RefTracker | Measured comparisons |
 |---|---:|---|
 | 64 B per message | **5.97 M messages/s** | Disruptor alone 13.43 M/s · fresh instances + GC 11.98 M/s · Netty 6.67 M/s |
 | 64 KiB per message | **38.46k messages/s · 1.35 B allocated/message** | Disruptor alone 38.54k/s · fresh instances + GC 37.26k/s and 65,577 B allocated/message |
 
-With a **1 MiB** asynchronous transfer, the reader works after its ring slot has been reused. RefTracker completes **3,080 messages/s**, Netty completes **3,080**, and fresh instances complete **2,992**. Measured allocation is **23 B/message** with RefTracker and **1,048,639 B/message** with fresh instances.
-
 ![Throughput by payload size with one producer and three fixed readers](docs/charts/m4-fanout-throughput-en.svg)
 
-Choose RefTracker when workers share a payload and return it at different times. A slow worker keeps its right to the same instance while the producer reuses other instances. The code sample below uses `try-with-resources` so each worker returns its right even when a calculation fails. [All M4 results](docs/benchmarks-m4.md) · [Pool and transport comparisons](docs/benchmarks-m4-pool.md) · [Memory](docs/footprint.md)
+[All M4 results](docs/benchmarks-m4.md) · [Pool and transport comparisons](docs/benchmarks-m4-pool.md) · [Memory](docs/footprint.md)
+
+With 4,096 virtual workers and a 4,096-instance pool, a simulated 1 ms wait workload reaches **1.15 million publications/s**. At 256 idle workers, the increase in resident process memory is **3.03 MiB** with virtual threads and **30.16 MiB** with platform threads. [Throughput](docs/benchmarks-m4-pool.md#platform-and-virtual-worker-throughput) · [Worker memory](docs/footprint.md#idle-platform-and-virtual-workers)
 
 ## From the pool to two workers
 
-The producer preallocates 16 `WorkItem` instances with 4 KiB each. It fills and shares 64 messages with two persistent workers. One reads the first byte and the other computes a checksum.
+Two persistent workers process the same 64 messages using a pool of 16 `WorkItem` instances. Each instance holds a reusable 4 KiB payload. The producer fills it once per checkout and sends the same Java reference to both workers. One reads the first byte and the other computes a checksum.
 
 ```java
 int capacity = 16;
@@ -54,7 +60,7 @@ for (int sequence = 0; sequence < messages; sequence++) {
 System.out.printf("Header total %d, checksum total %d%n", header.get(), checksum.get());
 ```
 
-`share` reserves a right for each worker and returns rights for refused deliveries. The producer’s `try` returns its own right. Each worker uses a separate `try` so its right is also returned if processing throws. The final return calls `release()` and puts the instance back in the pool. Keep the inboxes and workers alive for repeated deliveries. [Run the complete example](examples/WorkerHandoff.java)
+`share` reserves one right per worker before sending and returns the rights for refused deliveries. The producer returns its own right when its scope closes. Each worker uses `try-with-resources` to return the right for its current instance, even if processing throws. If a calculation throws a `RuntimeException`, the example drains the remaining accepted deliveries before reporting the first exception. [Run the complete example](examples/WorkerHandoff.java)
 
 ```java
 static int processOne(ArrayBlockingQueue<WorkItem> inbox, ToIntFunction<WorkItem> work)
@@ -65,7 +71,7 @@ static int processOne(ArrayBlockingQueue<WorkItem> inbox, ToIntFunction<WorkItem
 }
 ```
 
-Passing a right needs **zero counter updates**. Sharing with more readers takes one atomic update for the batch on success. The sole holder of an instance with no checkout ID and no pending pin can return it without updating the counter. Other returns take at most three atomic read-modify-write operations. The bookkeeping can finish even if another worker stops. That worker’s outstanding right still keeps the instance out of the pool.
+Transferring a right needs **zero counter updates**. A successful share reserves all the additional rights with one atomic update. A sole holder can also return an instance without a counter update when its checkout has no ID and no pending pin. Other returns take at most three atomic read-modify-write operations. The counter is *wait-free* assuming bounded atomic primitives. A paused worker’s right still keeps its instance out of the pool until the worker returns it.
 
 The direct handoff allocation check measured **0 bytes** on the producer and three persistent readers across 50,000 publications and 150,000 returns after warmup. The scoped form shown above creates a small handle for each borrowed right. [Allocation check and JVM settings](docs/verification.md)
 
@@ -89,7 +95,7 @@ static int share(WorkItem item, List<ArrayBlockingQueue<WorkItem>> readers) {
 }
 ```
 
-To pass an instance from one worker to the next, transfer the existing right directly. A successful offer makes the recipient responsible for the return, even if it runs much later. A worker that wants to keep reading after dispatch must retain its own right as well. On shutdown, return the rights for accepted items discarded from a queue.
+`handoff` transfers the sender’s existing right on acceptance and releases it on refusal. The sender needs a separate right to keep reading after a successful handoff. On shutdown, return the rights for accepted deliveries that are removed without processing.
 
 ```java
 static boolean handoff(WorkItem item, ArrayBlockingQueue<WorkItem> inbox) {
@@ -101,7 +107,7 @@ static boolean handoff(WorkItem item, ArrayBlockingQueue<WorkItem> inbox) {
 
 ## Optional acquisition by checkout id
 
-A diagnostic that may skip completed checkouts can queue the Java reference and the id observed at publication without holding a right while it waits. `tryUse` runs the supplied check synchronously only if it acquires that checkout. The check can safely read the instance until it returns.
+A diagnostic that may skip completed checkouts can queue just the reference and the checkout ID captured at publication. When the diagnostic runs, `tryUse` acquires a right for that checkout if it is still live, runs the check on the calling thread and returns the right at the end.
 
 Group work on the same checkout in one `tryUse` action to share the cost of acquisition and return. The action keeps its right until it finishes. Acquire separately when each task must check whether the checkout is still accessible at the start of its work.
 
@@ -111,9 +117,9 @@ static boolean reportChecksum(WorkItem item, String captureId, IntConsumer repor
 }
 ```
 
-Choose an id distinct from any earlier checkout of the same object that a pending request could name. Reading the id from the instance when the task wakes up would identify the current checkout. For mandatory work, send a reserved right. A direct handoff needs **no id**.
+Choose a checkout ID distinct from any checkout of the same instance that a pending request could target. The request must carry the ID captured for its own checkout. For work that must run, send a reserved right with the reference. Direct handoff needs **no ID**.
 
-An id can be a `String` or a primitive `long`. An id identifies one checkout of the instance. In the subclass, call `setCheckoutId(captureId)` once, after initialization and before publication. Every `long` is valid, including zero. `42L` and `"42"` are distinct keys. Comparison uses primitive equality or `String.equals` and never calls application code. Keeping a numeric sequence in its original form avoids boxing and decimal formatting. [Checkout id benchmarks](research/checkout-ids/README.md)
+In the subclass, call `setCheckoutId(captureId)` once after initialization and before publication. Use a `String` or a primitive `long`. Every `long` is valid, including zero. `42L` and `"42"` are distinct keys. Lookups use primitive equality or `String.equals`. Keeping a numeric sequence as a `long` avoids boxing and decimal formatting. [Checkout ID benchmarks](research/checkout-ids/README.md)
 
 ## Supply the pool
 
@@ -138,7 +144,7 @@ static final class WorkItem extends RefTracker {
 }
 ```
 
-Choose the class and pool size in your application. Here `WorkItem` extends `RefTracker` directly. The text benchmark uses a tracked wrapper that owns a `StringBuilder`. Create the pooled instances once and size the pool for all of them. On checkout the producer owns one right. Initialize the payload and, if checked lookups are needed, set a numeric or non-null text id before publishing through a thread-safe channel. In `release()`, clear any payload references that should be discarded **before** adding the object to the pool. A new checkout can begin immediately. Concurrent writes to payload data require their own synchronization.
+`WorkItem` extends `RefTracker` and owns its payload. Preallocate the instances and choose a stock that can hold them all. Initialize the payload before publishing its reference through a thread-safe channel. In `release()`, clear any payload references that should be discarded **before** returning the instance to the stock, since a new checkout can begin immediately. Synchronize any application writes that happen after publication.
 
 A bounded queue supports checkout and out-of-order return. A fixed array can also publish whether each slot is available, using a bitmap or a flag per slot. The specialized stocks measured here use one checkout thread and allow returns on several threads. [M4 stock and transport comparison](docs/benchmarks-m4-pool.md)
 
@@ -160,9 +166,9 @@ For `try-with-resources`, `PoolCheckout.scoped(...)` transfers the right returne
 
 | Member | Contract |
 |---|---|
-| `protected RefTracker()`, `setCheckoutId(String)`, `setCheckoutId(long)` | Start with one right. For checked lookup, set one stable key before publication. The protected `String id` field remains available to existing subclasses. The final return invalidates the key before recycling. |
+| `protected RefTracker()`, `setCheckoutId(String)`, `setCheckoutId(long)` | Start with one right. For checked lookup, set one stable key before publication. Subclasses can also assign the protected `String id` field. The final return invalidates the key before recycling. |
 | `retainOwnedReference()`, `retainOwnedReferences(int n)` | Already own a right and keep it throughout the call. Success adds one or n rights. A refusal adds none. Zero is a successful no-op. Negative n throws. Each concurrent caller needs its own right. |
-| `releaseReference()` | Return one owned right. The elected return invokes `release()` when the checkout has no remaining holder. For repeatable cleanup, wrap the right once with `PoolCheckout.scoped(item)` on the receiving thread and close that same handle. |
+| `releaseReference()` | Return one owned right exactly once. The return that ends the checkout invokes `release()`. For cleanup that can run more than once, wrap the right once on the receiving thread with `PoolCheckout.scoped(item)` and close that same handle. |
 | `releaseReference(String id)`, `releaseReference(long id)` | Same ownership precondition. On a mismatch the holder keeps the right and still owes its return. Only the text overload accepts null for an unconditional return. A numeric zero must match. Duplicate returns for the same checkout can consume someone else's right. |
 | `acquireReference(String id)`, `acquireReference(long id)` | Starting from a possibly stale Java reference, try to acquire one right for that checkout. Returns false on mismatch, retirement or admission limit. Null is invalid. |
 | `RefTracker.tryUse(item, id, action)` | On success, run the action synchronously and return the right even if it throws. Returns false if acquisition failed. |
@@ -194,17 +200,34 @@ The direct handoff and sharing paths allocate no tracker object per task. A succ
 
 Disruptor publishes events in sequence. Its gating sequences protect a slot until the relevant consumers advance. A relay can give a downstream task a Java reference and a RefTracker right to a pooled instance, then advance its sequence when it finishes with the slot. The downstream task keeps using the same instance after the slot carries a new reference. If the worker still holds instance A, instance B can already return to the pool as soon as its last holder finishes. [Disruptor guide](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Animated handoff](docs/architecture.md) · [Asynchronous transfer benchmark](docs/benchmarks-m4.md)
 
+When an application processes and returns a group together, it can track one right per reader for the whole group. In a fixed-reader benchmark with groups of 16 messages of 64 B each, RefTracker reached **29.47 million messages/s** with group tracking and **23.81 million/s** with individual tracking. Disruptor gating alone reached **33.57 million/s**. Holding a group right keeps all its contents in use. [Grouped workload on M4](docs/benchmarks-m4-pool.md#ownership-by-message-or-group)
+
 ### Netty reference counting and application-owned pools
 
 Netty’s `ReferenceCounted` supports asynchronous handoff. A retained reference can keep an instance alive after the transport slot is reused. `PooledByteBufAllocator` supplies pooled buffers, and `AbstractReferenceCounted` supports custom instances with a `deallocate()` callback. [Netty ownership guide](https://netty.io/wiki/reference-counted-objects.html) · [ReferenceCounted API](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [AbstractReferenceCounted API](https://netty.io/4.2/api/io/netty/util/AbstractReferenceCounted.html) · [PooledByteBufAllocator API](https://netty.io/4.2/api/io/netty/buffer/PooledByteBufAllocator.html)
 
 An application-defined class can extend RefTracker to manage reusable checkouts without a runtime framework dependency. The last return re-arms the tracker and calls the class’s `release()` for cleanup and return to the application’s stock. With optional checkout IDs, a delayed task can request a right by passing the `String` or `long` ID it received. If the instance has been recycled under a different ID, acquisition fails. A thread-confined `Borrow` returns a transferred or checked right through `try-with-resources`. `PoolCheckout` supplies wait, throw and allocate policies for an empty stock. [Checkout IDs](#optional-acquisition-by-checkout-id) · [Pool policies](#choose-what-happens-when-the-stock-is-empty) · [Netty and RefTracker benchmark](docs/async-handoff.md)
 
-## Sharing formatted text between readers
+## Sharing a batch of NDJSON telemetry
 
-The producer formats a message with a symbol and sequence number. One reader chooses its route. The other checks its contents. Both read the same value. With a **16,384-character** body, RefTracker delivers **233,270 messages/s** with **0.11 B allocated/message**. A scratch builder publishing an immutable `String` delivers **231,212 messages/s** with **16,448 B allocated/message**. A reusable builder per ring slot delivers **233,060 messages/s** with two fixed readers.
+The producer formats NDJSON batches of refrigeration readings. One worker routes readings by device and bay. The other checks timestamps and aggregates temperatures, fan speeds and alarms. All three strategies perform the same work.
 
-![M4 throughput for the text sharing strategies](docs/charts/m4-text-en.svg)
+At 256 KiB, RefTracker’s median throughput is **7.2% higher** than publishing an immutable `String`. Measured allocation falls from **262,186** to **1.97 B per batch**.
+
+| Batch size | Rank | Strategy | Messages/s | Allocated bytes/message |
+|---|---:|---|---:|---:|
+| 64 KiB | 1 | Immutable String from a scratch builder | 41,866 | 65,576.50 |
+| 64 KiB | 2 | **RefTracker pool** | 40,611 | 0.51 |
+| 64 KiB | 3 | Reusable builder per ring slot | 39,632 | 0.53 |
+| 256 KiB | 1 | Reusable builder per ring slot | 11,087 | 1.86 |
+| 256 KiB | 2 | **RefTracker pool** | 11,042 | 1.97 |
+| 256 KiB | 3 | Immutable String from a scratch builder | 10,302 | 262,186.02 |
+
+![NDJSON telemetry throughput on M4](docs/charts/m4-pool-telemetry-throughput-en.svg)
+
+![NDJSON telemetry allocations on M4](docs/charts/m4-pool-telemetry-allocation-en.svg)
+
+A reusable builder per ring slot serves fixed readers. RefTracker gives each reader a right to the instance, which also supports delayed processing in a separate pipeline. [Protocol and measurements for all four sizes](docs/benchmarks-m4-pool.md)
 
 ## Build and verify
 

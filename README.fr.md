@@ -2,30 +2,36 @@
 
 [English](README.md) · Français
 
-RefTracker permet de gérer un **pool d’instances réutilisables** partagées entre plusieurs threads Java. Votre application crée les instances et fournit le pool. À chaque emprunt, un worker peut transmettre son droit à une autre tâche ou en réserver un supplémentaire pour continuer à utiliser l’instance.
+RefTracker gère la durée d’utilisation d’**instances Java partagées entre threads**. Une tâche lente peut continuer à utiliser une instance pendant que d’autres reviennent au pool et sont réempruntées. L’application crée les instances et fournit le pool. Le dernier retour appelle `release()` pour remettre l’instance en circulation sans attendre une collecte de la JVM.
 
-**Le recyclage se fait sans intervention du garbage collector.** Dès que le dernier utilisateur rend son droit, RefTracker appelle `release()` et votre code remet la même instance dans le pool. Le prochain emprunt réutilise cet objet déjà alloué. Les autres allocations de l’application peuvent toujours déclencher une collecte dans la JVM.
+Un worker peut transmettre son droit d’utiliser une instance ou en réserver d’autres pour la partager. Avec un identifiant d’emprunt facultatif, une tâche retardée peut vérifier que l’instance correspond toujours à l’emprunt attendu.
 
-**Java 21+ · aucune dépendance à l’exécution.** Après initialisation, le transfert direct est *garbage-less*, avec **0 verrou, 0 allocation du tracker par tâche, 0 copie du contenu**. Le compteur est *wait-free* si les primitives atomiques sont bornées. Les propriétés de l’emprunt et du retour au pool dépendent de la file et du callback choisis. Les files de l’exemple prennent un verrou.
+**Java 21+ · aucune dépendance à l’exécution.** Après initialisation, un transfert direct implique **0 verrou dans le tracker, 0 allocation du tracker par tâche et 0 copie du contenu**. L’application choisit la file et le callback de recyclage. Les files de l’exemple prennent un verrou.
 
-[Exécuter l’exemple](#compiler-et-vérifier) · [API](#api) · [Parcours interactif](https://charlesbr1.github.io/reftracker/architecture-interactive.html#fr) · [Architecture](docs/architecture.fr.md) · [Choix du pool](#choisir-selon-lusage) · [Benchmarks sur Mac mini M4](docs/benchmarks-m4.fr.md) · [Vérification](docs/verification.md)
+[Exécuter l’exemple](#compiler-et-vérifier) · [Parcours interactif](https://charlesbr1.github.io/reftracker/architecture-interactive.html#fr) · [API](#api) · [Benchmarks M4](docs/benchmarks-m4.fr.md) · [Architecture](docs/architecture.fr.md) · [Choix du pool](#choisir-selon-lusage) · [Vérification](docs/verification.md)
 
 ## Performances sur Mac mini M4
+
+En transfert asynchrone à **1 Mio**, le lecteur calcule la somme de contrôle de tous les octets après le réemploi de la case. RefTracker termine **3 080 messages/s** avec **23 o alloués par message**. Netty termine aussi **3 080 messages/s**. Avec des instances neuves, le pipeline termine **2 992 messages/s** et alloue **1 048 639 o par message**. [Méthode et résultats du transfert asynchrone](docs/async-handoff.fr.md)
+
+Avec 64 producteurs qui empruntent, remplissent, vérifient et rendent des instances de 64 o, un pool partagé de 64 instances atteint **19,9 millions d’emprunts/s**. Un pool d’une seule instance atteint **2,8 millions/s** sous la même charge. [Emprunts concurrents sur un même pool](docs/benchmarks-m4-pool.fr.md#producteurs-concurrents-sur-un-seul-pool)
+
+Dans un essai distinct à lecteurs fixes, un producteur publie dans un anneau Disruptor et chacun des trois lecteurs parcourt toute la charge utile. Le débit compte les messages traités par les trois lecteurs. [Méthode de diffusion fixe](docs/benchmarks.fr.md)
 
 | Un producteur, trois lecteurs fixes | RefTracker | Comparaisons mesurées |
 |---|---:|---|
 | 64 o par message | **5,97 M messages/s** | Disruptor seul 13,43 M/s · instances neuves + GC 11,98 M/s · Netty 6,67 M/s |
 | 64 Kio par message | **38,46 k messages/s · 1,35 o alloué/message** | Disruptor seul 38,54 k/s · instances neuves + GC 37,26 k/s et 65 577 o alloués/message |
 
-En transfert asynchrone à **1 Mio**, le lecteur travaille après le réemploi de sa case. RefTracker atteint **3 080 messages/s**, Netty **3 080** et les instances neuves **2 992**. L’allocation mesurée est de **23 o/message** avec RefTracker et de **1 048 639 o/message** avec les instances neuves.
-
 ![Débit par charge utile avec un producteur et trois lecteurs fixes](docs/charts/m4-fanout-throughput-fr.svg)
 
-RefTracker sert quand plusieurs workers partagent une charge utile et terminent à des moments différents. Le worker lent garde son droit sur l’instance pendant que le producteur en réutilise d’autres. Dans l’exemple, le `try-with-resources` rend chaque droit même si un calcul échoue. [Tous les résultats M4](docs/benchmarks-m4.fr.md) · [Comparatifs du pool et des transports](docs/benchmarks-m4-pool.fr.md) · [Mémoire](docs/footprint.fr.md)
+[Tous les résultats M4](docs/benchmarks-m4.fr.md) · [Comparatifs du pool et des transports](docs/benchmarks-m4-pool.fr.md) · [Mémoire](docs/footprint.fr.md)
+
+Avec 4 096 workers virtuels et un pool de 4 096 instances, un traitement avec une attente simulée de 1 ms atteint **1,15 million de publications/s**. À 256 workers au repos, la mémoire résidente augmente de **3,03 Mio** avec les threads virtuels et de **30,16 Mio** avec les threads natifs. [Débit](docs/benchmarks-m4-pool.fr.md#débit-des-workers-natifs-et-virtuels) · [Mémoire des workers](docs/footprint.fr.md#workers-natifs-et-virtuels-au-repos)
 
 ## Du pool à deux workers
 
-Le producteur préalloue 16 instances de `WorkItem` de 4 Kio chacune. Il remplit et partage 64 messages avec deux workers persistants. L’un lit le premier octet et l’autre calcule une somme de contrôle.
+Deux workers traitent chacun les mêmes 64 messages à partir d’un pool de 16 instances `WorkItem`. Chaque instance contient une charge utile réutilisable de 4 Kio. Le producteur la remplit une fois par emprunt et transmet la même référence Java aux deux workers. L’un lit le premier octet et l’autre calcule une somme de contrôle.
 
 ```java
 int capacity = 16;
@@ -54,7 +60,7 @@ for (int sequence = 0; sequence < messages; sequence++) {
 System.out.printf("Header total %d, checksum total %d%n", header.get(), checksum.get());
 ```
 
-`share` réserve un droit par worker et rend les droits des envois refusés. Le `try` du producteur rend son propre droit à la sortie du bloc. Chaque worker utilise aussi un `try` pour rendre son droit même si le traitement lève une exception. Le dernier retour appelle `release()` et remet l’instance au pool. Pour les envois suivants, conserver les mêmes workers et les mêmes files. [Exemple complet exécutable](examples/WorkerHandoff.java)
+`share` réserve un droit par worker avant l’envoi et rend les droits des envois refusés. Le producteur rend son propre droit à la sortie du bloc. Chaque worker utilise `try-with-resources` pour rendre son droit sur l’instance en cours, même si le traitement lève une exception. Si un calcul lève une `RuntimeException`, l’exemple rend les droits des autres envois acceptés avant de propager la première exception. [Exemple complet exécutable](examples/WorkerHandoff.java)
 
 ```java
 static int processOne(ArrayBlockingQueue<WorkItem> inbox, ToIntFunction<WorkItem> work)
@@ -65,7 +71,7 @@ static int processOne(ArrayBlockingQueue<WorkItem> inbox, ToIntFunction<WorkItem
 }
 ```
 
-Transmettre un droit demande **zéro mise à jour du compteur**. Un partage réussi avec plusieurs lecteurs demande une seule mise à jour atomique pour tout le lot. Le détenteur du dernier droit peut remettre l’instance au pool sans mise à jour du compteur si l’emprunt n’a pas d’identifiant et qu’aucune sonde ne protège la cellule. Les autres retours demandent au plus trois lectures-modifications-écritures atomiques. Le comptage peut se terminer même si un autre worker s’arrête. Le droit conservé par ce worker empêche toujours la remise au pool.
+Transmettre un droit demande **zéro mise à jour du compteur**. Un partage réussi réserve tous les droits supplémentaires en une seule opération atomique. Le seul détenteur peut aussi rendre une instance sans mise à jour du compteur si l’emprunt n’a pas d’identifiant et qu’aucune sonde ne protège la cellule. Les autres retours demandent au plus trois opérations atomiques de lecture, modification et écriture. Le compteur est *wait-free* si les primitives atomiques sont bornées. Une instance reste hors du pool tant qu’un worker en pause détient son droit.
 
 Le test de transfert direct a mesuré **0 octet** sur le producteur et trois lecteurs persistants pendant 50 000 publications et 150 000 restitutions après échauffement. La forme `try-with-resources` ci-dessus crée un petit handle pour chaque droit emprunté. [Mesure d’allocation et paramètres de la JVM](docs/verification.md)
 
@@ -89,7 +95,7 @@ static int share(WorkItem item, List<ArrayBlockingQueue<WorkItem>> readers) {
 }
 ```
 
-Pour transmettre l’instance d’un worker au suivant, lui céder directement le droit existant. Une fois l’envoi accepté, le destinataire doit rendre le droit, même s’il s’exécute bien plus tard. Si l’expéditeur souhaite encore lire après l’envoi, il doit conserver un droit pour lui aussi. À l’arrêt, rendre les droits des objets acceptés puis retirés des files sans être traités.
+`handoff` transmet le droit de l’expéditeur si l’envoi est accepté et le rend si l’envoi est refusé. L’expéditeur doit conserver un droit distinct pour continuer à lire après un transfert réussi. À l’arrêt, rendre les droits des envois acceptés qui sont retirés de la file sans traitement.
 
 ```java
 static boolean handoff(WorkItem item, ArrayBlockingQueue<WorkItem> inbox) {
@@ -101,7 +107,7 @@ static boolean handoff(WorkItem item, ArrayBlockingQueue<WorkItem> inbox) {
 
 ## Acquisition facultative par id d’emprunt
 
-Un diagnostic qui peut ignorer un emprunt terminé met en file la référence Java et l’id mémorisé à la publication. Il ne réserve aucun droit en attendant. `tryUse` exécute le contrôle sur le thread appelant si cet emprunt est encore accessible. Le contrôle peut lire l’instance pendant cet appel.
+Un diagnostic qui peut ignorer un emprunt terminé met en file la référence Java et l’identifiant mémorisé à la publication. Si l’emprunt est encore accessible, `tryUse` prend un droit, exécute le contrôle sur le thread appelant et rend le droit à la fin.
 
 Regrouper le travail sur un même emprunt dans une action `tryUse` mutualise le coût d’acquisition et de restitution. L’action conserve son droit jusqu’à sa fin. Acquérir séparément lorsque chaque tâche doit vérifier que l’emprunt est encore accessible au début de son traitement.
 
@@ -111,9 +117,9 @@ static boolean reportChecksum(WorkItem item, String captureId, IntConsumer repor
 }
 ```
 
-Choisir un id distinct de tout ancien emprunt du même objet qu’une demande en attente pourrait encore désigner. Relire l’id sur l’instance au réveil du diagnostic désignerait l’emprunt actuel. Pour un traitement obligatoire, transmettre un droit réservé. Le transfert direct ne nécessite **aucun id**.
+Choisir un identifiant distinct de tout emprunt de la même instance qu’une demande en attente pourrait encore viser. La demande doit porter l’identifiant mémorisé pour son propre emprunt. Pour un traitement obligatoire, transmettre un droit réservé avec la référence. Le transfert direct se fait **sans identifiant**.
 
-L’id peut être une `String` ou un `long` primitif. Cet id désigne un emprunt précis de l’instance. Dans la sous-classe, appeler `setCheckoutId(captureId)` une fois, après l’initialisation et avant la publication. Tous les `long` sont utilisables, y compris zéro. `42L` et `"42"` désignent des clés distinctes. La comparaison utilise `==` sur les nombres et `String.equals` sur le texte. Elle n’appelle aucun code fourni par l’application. Conserver la séquence numérique évite le boxing et la conversion décimale. [Mesures sur les id](research/checkout-ids/README.md)
+Dans la sous-classe, appeler `setCheckoutId(captureId)` une fois après l’initialisation et avant la publication. L’identifiant est une `String` ou un `long` primitif. Tous les `long` sont utilisables, y compris zéro. `42L` et `"42"` désignent des clés distinctes. La comparaison utilise `==` sur les nombres et `String.equals` sur le texte. Conserver une séquence numérique en `long` évite le boxing et la conversion décimale. [Mesures sur les identifiants d’emprunt](research/checkout-ids/README.md)
 
 ## Fournir son pool
 
@@ -138,7 +144,7 @@ static final class WorkItem extends RefTracker {
 }
 ```
 
-L’application choisit la classe des instances et la taille du pool. Ici, `WorkItem` hérite directement de `RefTracker`. Dans le benchmark texte, l’instance suivie contient un `StringBuilder`. Créer les instances une fois et dimensionner le pool pour les contenir toutes. À l’emprunt, le producteur possède un droit. Il initialise le contenu et, si la prise par id est utilisée, choisit un nombre ou une chaîne non nulle comme id avant de publier à travers un canal thread-safe. Dans `release()`, effacer les références aux données à abandonner **avant** de remettre l’instance au pool. Un nouvel emprunt peut commencer aussitôt. Des écritures concurrentes dans l’instance nécessitent leur propre synchronisation.
+`WorkItem` étend `RefTracker` et possède sa propre charge utile. Préallouer les instances et choisir un stock qui peut les contenir toutes. Initialiser la charge utile avant de publier sa référence sur un canal thread-safe. Dans `release()`, effacer les références à supprimer **avant** de rendre l’instance au stock, car un nouvel emprunt peut commencer aussitôt. Synchroniser les écritures de l’application après publication.
 
 Une file bornée prend en charge les emprunts et les retours dans le désordre. Un stock à tableau fixe peut aussi publier la disponibilité de chaque case, par exemple avec un masque ou un indicateur par case. Les variantes spécialisées mesurées ici réservent l’emprunt à un seul thread et acceptent des retours sur plusieurs threads. [Comparaison des stocks et des transports sur M4](docs/benchmarks-m4-pool.fr.md)
 
@@ -160,9 +166,9 @@ Pour `try-with-resources`, `PoolCheckout.scoped(...)` transfère le droit obtenu
 
 | Membre | Contrat |
 |---|---|
-| `protected RefTracker()`, `setCheckoutId(String)`, `setCheckoutId(long)` | Un droit initial. Pour la prise par id, choisir une clé stable avant publication. Le champ protégé `String id` reste disponible pour le code existant. Le dernier retour invalide la clé avant le recyclage. |
+| `protected RefTracker()`, `setCheckoutId(String)`, `setCheckoutId(long)` | Un droit initial. Pour la prise par identifiant, choisir une clé stable avant publication. La sous-classe peut aussi renseigner le champ protégé `String id`. Le dernier retour invalide la clé avant le recyclage. |
 | `retainOwnedReference()`, `retainOwnedReferences(int n)` | Conserver son droit pendant tout l’appel. Un succès ajoute un ou n droits. Un refus n’en ajoute aucun. Zéro réussit sans rien changer. Un n négatif lève une exception. Chaque appelant concurrent doit détenir son propre droit. |
-| `releaseReference()` | Rendre un droit détenu. Le retour élu appelle `release()` quand cet emprunt n’a plus de détenteur. Pour pouvoir répéter le nettoyage, envelopper le droit une seule fois avec `PoolCheckout.scoped(item)` sur le thread destinataire et fermer ce même handle. |
+| `releaseReference()` | Rendre exactement une fois un droit détenu. Le retour qui termine l’emprunt appelle `release()`. Pour un nettoyage qui peut s’exécuter plusieurs fois, envelopper le droit une seule fois sur le thread destinataire avec `PoolCheckout.scoped(item)` et fermer ce même handle. |
 | `releaseReference(String id)`, `releaseReference(long id)` | Même condition de possession. Si l’id diffère, le détenteur conserve son droit et doit encore le rendre. Seule la surcharge texte accepte null pour un retour inconditionnel. Le nombre zéro doit correspondre. Un deuxième retour pour le même emprunt risque de consommer le droit d’un autre. |
 | `acquireReference(String id)`, `acquireReference(long id)` | Tenter de prendre un droit pour cet emprunt depuis une référence Java potentiellement périmée. Renvoie false si l’id diffère, si l’emprunt se termine ou si la limite d’admission est atteinte. Null est invalide. |
 | `RefTracker.tryUse(item, id, action)` | En cas de succès, exécuter l’action sur le thread appelant et rendre le droit, même si l’action lève une exception. Renvoie false si la prise échoue. |
@@ -194,17 +200,34 @@ Le relais et le partage directs ne créent aucun objet de suivi par tâche. Un `
 
 Disruptor publie les événements dans l’ordre. Les séquences de contrôle protègent une case jusqu’à ce que les consommateurs concernés l’aient dépassée. Un relais peut transmettre à une tâche en aval une référence Java et un droit RefTracker sur une instance du pool, puis avancer sa séquence après avoir fini avec la case. La tâche continue à utiliser la même instance quand la case transporte une autre référence. Si un worker utilise encore l’instance A, B peut revenir au pool dès que son dernier détenteur a terminé. [Guide Disruptor](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Transfert animé](docs/architecture.fr.md) · [Benchmark du transfert asynchrone](docs/benchmarks-m4.fr.md)
 
+Quand l’application traite et rend un groupe entier, chaque lecteur peut détenir un seul droit pour le groupe. Avec des groupes de 16 messages de 64 o et des lecteurs fixes, RefTracker atteint **29,47 millions de messages/s** en suivant les groupes et **23,81 millions/s** en suivant chaque message. Disruptor seul atteint **33,57 millions/s**. Tant qu’un lecteur garde un droit sur un groupe, tout son contenu reste en cours d’utilisation. [Mesures par groupe sur le M4](docs/benchmarks-m4-pool.fr.md#droits-par-message-ou-par-groupe)
+
 ### Comptage des références Netty et pools applicatifs
 
 Le `ReferenceCounted` de Netty permet le transfert asynchrone. Une référence retenue peut maintenir une instance en vie après le réemploi de la case qui la transportait. `PooledByteBufAllocator` fournit des buffers réutilisables et `AbstractReferenceCounted` permet de définir des instances avec un callback `deallocate()`. [Guide Netty](https://netty.io/wiki/reference-counted-objects.html) · [API ReferenceCounted](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [API AbstractReferenceCounted](https://netty.io/4.2/api/io/netty/util/AbstractReferenceCounted.html) · [API PooledByteBufAllocator](https://netty.io/4.2/api/io/netty/buffer/PooledByteBufAllocator.html)
 
 Une classe Java définie par l’application peut étendre RefTracker pour gérer les emprunts successifs, sans dépendance à un framework à l’exécution. Le dernier retour réarme le tracker et appelle `release()` pour nettoyer l’instance et la remettre dans le stock de l’application. Avec les identifiants d’emprunt facultatifs, une tâche retardée peut demander un droit en passant l’identifiant `String` ou `long` qu’elle a reçu. Si l’instance a été réempruntée sous un autre identifiant, la prise échoue. Un `Borrow` rend sur son propre thread un droit transféré ou obtenu après vérification via `try-with-resources`. Quand le stock est vide, `PoolCheckout` permet d’attendre, de lever une exception ou d’allouer. [Identifiants d’emprunt](#acquisition-facultative-par-id-demprunt) · [Choix quand le stock est vide](#choisir-quoi-faire-quand-le-stock-est-vide) · [Benchmark Netty et RefTracker](docs/async-handoff.fr.md)
 
-## Partager un message texte entre deux traitements
+## Partager un lot de télémétrie NDJSON
 
-Le producteur formate un message avec un symbole et un numéro de séquence. Un lecteur choisit la route. L’autre vérifie le contenu. Les deux lisent la même valeur. Avec un corps de **16 384 caractères**, RefTracker atteint **233 270 messages/s** et alloue **0,11 o/message**. Le builder qui publie une `String` immuable atteint **231 212 messages/s** et alloue **16 448 o/message**. Un builder réutilisé par case atteint **233 060 messages/s** avec deux lecteurs fixes.
+Le producteur assemble des lots NDJSON de relevés frigorifiques. Un worker répartit les relevés par appareil et par baie. L’autre vérifie les horodatages et agrège températures, vitesses des ventilateurs et alertes. Tous traitent les mêmes champs dans les trois variantes.
 
-![Débit des stratégies de diffusion de texte sur M4](docs/charts/m4-text-fr.svg)
+À 256 Kio, le débit médian de RefTracker est **7,2 % plus élevé** qu’avec une `String` immuable. L’allocation mesurée passe de **262 186** à **1,97 o par lot**.
+
+| Taille du lot | Rang | Stratégie | Messages/s | Octets alloués/message |
+|---|---:|---|---:|---:|
+| 64 Kio | 1 | String immuable créée par un builder local | 41 866 | 65 576,50 |
+| 64 Kio | 2 | **Pool RefTracker** | 40 611 | 0,51 |
+| 64 Kio | 3 | Builder réutilisé par case | 39 632 | 0,53 |
+| 256 Kio | 1 | Builder réutilisé par case | 11 087 | 1,86 |
+| 256 Kio | 2 | **Pool RefTracker** | 11 042 | 1,97 |
+| 256 Kio | 3 | String immuable créée par un builder local | 10 302 | 262 186,02 |
+
+![Débit des lots NDJSON sur M4](docs/charts/m4-pool-telemetry-throughput-fr.svg)
+
+![Allocations des lots NDJSON sur M4](docs/charts/m4-pool-telemetry-allocation-fr.svg)
+
+Le builder réutilisé par case convient aux lecteurs fixes. RefTracker donne à chaque lecteur un droit sur l’instance, ce qui permet aussi un traitement décalé dans un autre pipeline. [Protocole et résultats pour les quatre tailles](docs/benchmarks-m4-pool.fr.md)
 
 ## Compiler et vérifier
 

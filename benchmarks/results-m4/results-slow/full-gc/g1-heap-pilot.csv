@@ -1,0 +1,17 @@
+requested_heap_mib,mode,outcome,timed_frames,full_pauses_including_startup
+32,tracked,completed,4096,0
+32,gc,completed,4096,0
+28,tracked,completed,4096,0
+28,gc,completed,4096,0
+24,tracked,completed,4096,0
+24,gc,completed,4096,0
+20,tracked,completed,4096,0
+20,gc,completed,4096,0
+19,tracked,completed,4096,0
+19,gc,completed,4096,0
+18,tracked,completed,4096,0
+18,gc,completed,4096,0
+17,tracked,completed,4096,0
+17,gc,completed,4096,0
+16,tracked,OutOfMemoryError,,4
+16,gc,OutOfMemoryError,,4

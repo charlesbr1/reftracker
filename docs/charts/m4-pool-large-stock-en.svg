@@ -8,7 +8,7 @@
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
     <dc:title>Up to one million instances</dc:title>
-    <dc:description>Messages/s · Highest first. Bars show medians. End caps show observed minima and maxima. Each panel has its own scale.</dc:description>
+    <dc:description>Checkouts/s · Highest first. Bars show medians. End caps show observed minima and maxima. Each panel has its own scale.</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1194,7 +1194,7 @@ L 661.217699 577.57296
    <text style="font-weight: 700; font-size: 20px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #183343" x="28.728" y="38.956875" transform="rotate(-0 28.728 38.956875)">Up to one million instances</text>
   </g>
   <g id="text_82">
-   <text style="font-size: 11px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #435d6b" x="28.728" y="63.798281" transform="rotate(-0 28.728 63.798281)">Messages/s · Highest first</text>
+   <text style="font-size: 11px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #435d6b" x="28.728" y="63.798281" transform="rotate(-0 28.728 63.798281)">Checkouts/s · Highest first</text>
   </g>
   <g id="text_83">
    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #435d6b" x="28.728" y="620.64" transform="rotate(-0 28.728 620.64)">Bars show medians. End caps show observed minima and maxima. Each panel has its own scale.</text>

@@ -679,7 +679,8 @@ def provenance_section(data, root, docs, lang):
         (('OS', 'Système'), f'{system} {machine["system_version"]}'),
         (('JVM', 'JVM'), runtime),
         (('RefTracker', 'RefTracker'), '0.9.0'),
-        (('SHA-256 of RefTracker.java', 'SHA-256 de RefTracker.java'), f'`{provenance["source_sha256"]}`'),
+        (('SHA-256 of the measured RefTracker source', 'SHA-256 du source RefTracker mesuré'),
+         f'`{provenance["source_sha256"]}`'),
         (('Measured JVM runs', 'Exécutions JVM mesurées'), f'{total}'),
         (('Manifest', 'Manifeste'), f'[manifest.json]({link_to(root / "manifest.json", docs)})'),
     ]
@@ -709,8 +710,10 @@ def render_pilot(pilot_data, root, docs, lang):
 def document(sections, pilot_data, root, docs, meta, lang):
     title = localized(('RefTracker benchmarks on Apple M4', 'Benchmarks RefTracker sur Apple M4'), lang)
     navigation = localized(
-        ('English · [Français](benchmarks-m4.fr.md) · [Project](../README.md)',
-         '[English](benchmarks-m4.md) · Français · [Projet](../README.fr.md)'), lang)
+        ('English · [Français](benchmarks-m4.fr.md) · [Pool and worker comparisons](benchmarks-m4-pool.md) · '
+         '[Memory guide](footprint.md) · [Project](../README.md)',
+         '[English](benchmarks-m4.md) · Français · [Comparatifs du pool et des workers](benchmarks-m4-pool.fr.md) · '
+         '[Guide mémoire](footprint.fr.md) · [Projet](../README.fr.md)'), lang)
     note = localized((
         'Each table ranks variants within the same scenario using the unrounded median of its independent JVM results. '
         'Throughput ranks higher first. Allocation, memory and pause metrics rank lower first. Bold identifies RefTracker. '

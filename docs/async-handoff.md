@@ -12,4 +12,6 @@ The producer fills each byte with a sequence-dependent value and publishes a ref
 | Fresh copy | A separate newly allocated array |
 | Pooled copy | A separate preallocated array |
 
-All modes use the same ring and preallocated reader inbox. The pooled ownership modes return instances when their last holder finishes. The fixture measures throughput, allocation, live heap and resident memory across independent JVM runs. Separate workloads record sustained throughput and GC pauses. [Java fixture](../benchmarks/SlowHandoff.java) · [Results and raw data](benchmarks-m4.md) · [Full GC method](../benchmarks/results-slow/full-gc/README.md)
+All modes use the same ring and preallocated reader inbox. In both reference-counted modes the relay retains a right for the downstream reader and returns its own after its last access. The final return recycles the instance into an `ArrayBlockingQueue` stock. The Netty fixture uses `AbstractReferenceCounted` with a custom recycling callback and the same stock design as the RefTracker fixture. This exercises both libraries’ ability to keep an instance live beyond the lifetime of a ring slot. [Java fixture](../benchmarks/SlowHandoff.java)
+
+The fixture measures throughput, allocation, live heap and resident memory across independent JVM runs. Separate workloads record sustained throughput and GC pauses. [Results and raw data](benchmarks-m4.md) · [Full GC method](../benchmarks/results-slow/full-gc/README.md)

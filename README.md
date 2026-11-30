@@ -8,7 +8,7 @@ RefTracker helps you manage a **pool of reusable object instances** shared acros
 
 **Java 21+ · no runtime dependencies.** Once initialized, the direct handoff is garbage-less, with **0 locks, 0 tracker allocations per task, 0 payload copies**. Its counter is *wait-free* assuming bounded atomic primitives. Your queue and recycle callback determine how instances are acquired and returned. The example uses locking queues.
 
-[Run the example](#build-and-verify) · [API](#api) · [Animated architecture](docs/architecture.md) · [Choosing a pool](#when-to-use-it) · [Mac mini M4 benchmarks](docs/benchmarks-m4.md) · [Verification](docs/verification.md)
+[Run the example](#build-and-verify) · [API](#api) · [Interactive walkthrough](https://charlesbr1.github.io/reftracker/architecture-interactive.html#en) · [Architecture](docs/architecture.md) · [Choosing a pool](#when-to-use-it) · [Mac mini M4 benchmarks](docs/benchmarks-m4.md) · [Verification](docs/verification.md)
 
 ## Performance on the Mac mini M4
 
@@ -148,7 +148,7 @@ A bounded queue supports checkout and out-of-order return. A fixed array can als
 |---|---|
 | Wait for an instance, interruptibly | `PoolCheckout.takeOrWait(stock)` on a `BlockingQueue` |
 | Throw `NoSuchElementException` immediately | `PoolCheckout.takeOrThrow(stock)` |
-| Use a new instance outside the pool | `PoolCheckout.takeOrAllocate(stock, TemporaryFrame::new)` |
+| Use a new instance outside the pool | `PoolCheckout.takeOrAllocate(stock, TemporaryInstance::new)` |
 
 `takeOrAllocate` polls the queue once and calls the supplier only when that poll finds no instance. The supplier can create an ordinary Java object, or a tracked temporary object whose final `release()` leaves it outside the pool so the GC can reclaim it. [Runnable example](examples/PoolExhaustion.java) · [Helper source and Javadoc](src/main/java/reftracker/PoolCheckout.java)
 
@@ -185,16 +185,20 @@ The direct handoff and sharing paths allocate no tracker object per task. A succ
 |---|---|
 | Small independent messages on the Java heap | Allocate new objects. There is no explicit ownership bookkeeping. Measure allocation rate and tail latency under your actual load. |
 | Ordered fan-out to a known set of processing stages | LMAX Disruptor can preallocate ring entries. Consumer sequences tell the producer when it can reuse a slot. |
-| Simple shared object, no stale checkouts | A counter protected by `synchronized` is easy to audit. Netty's `ReferenceCounted` offers `retain(n)` and `release()`. |
-| Heap or direct byte buffers with a ready-made stock | Jetty's `ByteBufferPool` supplies retainable buffers and manages the stock for you. |
-| Exclusive loans with a factory, limits and idle-object policies | Apache Commons Pool supplies these policies and the borrow/return API. |
+| Shared instance with a reference count | A monitor can protect a custom counter. Netty provides `ReferenceCounted` and pooled `ByteBuf` instances. |
+| Heap or direct byte buffers with a ready-made stock | Jetty's `ByteBufferPool` supplies retainable buffers and manages the stock. [Jetty API](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) |
+| Exclusive loans with a factory, limits and idle-object policies | Apache Commons Pool supplies these policies and the borrow/return API. [Commons Pool API](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html) |
 | A task can choose new recipients or keep a pooled instance after its pipeline stage ends | RefTracker tracks each checkout independently. Keep one right per asynchronous user. Instances can return in any order. Checked acquisition can reject stale checkout ids. |
-
-For example, if a worker is still processing instance A, instance B can return to the pool as soon as its last reader finishes. In a gated ring, a consumer that leaves sequence 12 unfinished can eventually hold up the producer at wraparound. If a handler advances its sequence and hands a slot's contents to asynchronous work, it needs a separate ownership arrangement or a copy. A ring can transport a reference to a separately tracked instance. This is also how the benchmark below measures the cost of adding such a lifetime. [Disruptor guide](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Netty](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) · [Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html)
 
 ## Using RefTracker with an event ring
 
-Disruptor publishes ordered events and reuses a slot after its fixed consumers advance. RefTracker follows each pooled instance separately. A downstream task can hold the same instance after its slot has been reused. The last holder recycles that instance, even if later events finish first. Optional checkout IDs also let a delayed task verify that it has the intended checkout. A pipeline can use Disruptor to carry references and RefTracker to manage their lifetime. [Animated handoff](docs/architecture.md) · [Asynchronous transfer benchmark](docs/benchmarks-m4.md)
+Disruptor publishes events in sequence. Its gating sequences protect a slot until the relevant consumers advance. A relay can give a downstream task a Java reference and a RefTracker right to a pooled instance, then advance its sequence when it finishes with the slot. The downstream task keeps using the same instance after the slot carries a new reference. If the worker still holds instance A, instance B can already return to the pool as soon as its last holder finishes. [Disruptor guide](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Animated handoff](docs/architecture.md) · [Asynchronous transfer benchmark](docs/benchmarks-m4.md)
+
+### Netty reference counting and application-owned pools
+
+Netty’s `ReferenceCounted` supports asynchronous handoff. A retained reference can keep an instance alive after the transport slot is reused. `PooledByteBufAllocator` supplies pooled buffers, and `AbstractReferenceCounted` supports custom instances with a `deallocate()` callback. [Netty ownership guide](https://netty.io/wiki/reference-counted-objects.html) · [ReferenceCounted API](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [AbstractReferenceCounted API](https://netty.io/4.2/api/io/netty/util/AbstractReferenceCounted.html) · [PooledByteBufAllocator API](https://netty.io/4.2/api/io/netty/buffer/PooledByteBufAllocator.html)
+
+An application-defined class can extend RefTracker to manage reusable checkouts without a runtime framework dependency. The last return re-arms the tracker and calls the class’s `release()` for cleanup and return to the application’s stock. With optional checkout IDs, a delayed task can request a right by passing the `String` or `long` ID it received. If the instance has been recycled under a different ID, acquisition fails. A thread-confined `Borrow` returns a transferred or checked right through `try-with-resources`. `PoolCheckout` supplies wait, throw and allocate policies for an empty stock. [Checkout IDs](#optional-acquisition-by-checkout-id) · [Pool policies](#choose-what-happens-when-the-stock-is-empty) · [Netty and RefTracker benchmark](docs/async-handoff.md)
 
 ## Sharing formatted text between readers
 

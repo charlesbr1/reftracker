@@ -6,9 +6,13 @@ L’application fournit le pool et l’anneau. RefTracker suit les droits sur ch
 
 ## Suivre le parcours animé
 
-L’animation commence ci-dessous. Pour avancer à votre rythme, ouvrez le fichier sur GitHub et cliquez sur **Download raw file**, puis ouvrez le fichier téléchargé dans votre navigateur. Le lecteur démarre en pause. Il propose **Précédent**, **Lire**, **Suivant** et un curseur pour les deux parcours. [Télécharger le parcours interactif (HTML autonome)](architecture-interactive.html#fr)
+**[Ouvrir le parcours avec commandes](https://charlesbr1.github.io/reftracker/architecture-interactive.html#fr)**
 
-![La référence vers A passe du producteur à l’anneau, puis au relais et au lecteur lent. Le lecteur garde un droit sur A quand la case 0 est réutilisée pour B.](charts/architecture-handoff-fr.gif)
+Le lecteur démarre en pause. Utilisez **Précédent**, **Lire/Pause**, **Suivant** ou le curseur sous les boutons. [Télécharger le lecteur pour un usage hors ligne](architecture-interactive.html#fr)
+
+Aperçu animé. Cliquez sur l’image pour ouvrir le lecteur.
+
+[![La référence vers A passe du producteur à l’anneau, puis au relais et au lecteur lent. Le lecteur garde un droit sur A quand la case 0 est réutilisée pour B.](charts/architecture-handoff-fr.gif)](https://charlesbr1.github.io/reftracker/architecture-interactive.html#fr)
 
 L’anneau a un producteur et un consommateur (SPSC). Le relais est le consommateur. Une publication acceptée transfère la référence et un droit. Si le transport refuse la publication, l’émetteur garde ce droit. Le relais vérifie que `retainOwnedReference()` réussit avant de transmettre un droit supplémentaire au lecteur lent. Si l’envoi échoue, le relais rend le droit supplémentaire. Il garde son propre droit jusqu’à la fin de sa lecture, puis le rend avec `releaseReference()`.
 
@@ -67,7 +71,7 @@ Un lecteur qui reçoit une référence et un identifiant d’emprunt peut appele
 
 Le zéro numérique est un identifiant valide. RefTracker mémorise séparément sa présence. La correspondance de l’identifiant fait partie des conditions pour obtenir un droit pendant que l’emprunt est encore actif. [Méthodes liées aux identifiants](../research/checkout-ids/README.md) · [Vérifications](verification.md)
 
-![A retourne au pool après l’emprunt 0L. Quand le producteur réemprunte A avec l’identifiant 7L, la demande pour 0L est refusée et celle pour 7L aboutit.](charts/architecture-checkout-id-fr.gif)
+[![A retourne au pool après l’emprunt 0L. Quand le producteur réemprunte A avec l’identifiant 7L, la demande pour 0L est refusée et celle pour 7L aboutit.](charts/architecture-checkout-id-fr.gif)](https://charlesbr1.github.io/reftracker/architecture-interactive.html#fr-checkout-id)
 
 | Étape | Opération sur A | Droits en cours |
 |---:|---|---:|

@@ -9,34 +9,34 @@ import reftracker.RefTracker;
 
 /** Demonstrates allocating, failing and waiting when the producer's stock is empty. */
 public final class PoolExhaustion {
-    private abstract static class Frame extends RefTracker {
+    private abstract static class Instance extends RefTracker {
         final byte[] bytes = new byte[4096];
     }
 
-    private static final class PooledFrame extends Frame {
-        private final ArrayBlockingQueue<Frame> stock;
+    private static final class PooledInstance extends Instance {
+        private final ArrayBlockingQueue<Instance> stock;
 
-        PooledFrame(ArrayBlockingQueue<Frame> stock) { this.stock = stock; }
+        PooledInstance(ArrayBlockingQueue<Instance> stock) { this.stock = stock; }
 
         @Override protected void release() { stock.add(this); }
     }
 
-    private static final class TemporaryFrame extends Frame {
+    private static final class TemporaryInstance extends Instance {
         @Override protected void release() {
-            // With no stock entry, the frame can be collected once callers drop it.
+            // With no stock entry, the instance can be collected once callers drop it.
         }
     }
 
-    private static final class TemporaryFrames implements Supplier<Frame> {
+    private static final class TemporaryInstances implements Supplier<Instance> {
         private int allocations;
 
-        @Override public Frame get() {
+        @Override public Instance get() {
             allocations++;
-            return new TemporaryFrame();
+            return new TemporaryInstance();
         }
     }
 
-    private static void failIfEmpty(ArrayBlockingQueue<Frame> stock) {
+    private static void failIfEmpty(ArrayBlockingQueue<Instance> stock) {
         try {
             PoolCheckout.takeOrThrow(stock).releaseReference();
             throw new AssertionError("takeOrThrow() succeeded on empty stock");
@@ -45,37 +45,37 @@ public final class PoolExhaustion {
         }
     }
 
-    private static void allocateOnMiss(ArrayBlockingQueue<Frame> stock, Frame pooled) {
-        var allocator = new TemporaryFrames();
-        Frame held = PoolCheckout.takeOrAllocate(stock, allocator);
+    private static void allocateOnMiss(ArrayBlockingQueue<Instance> stock, Instance pooled) {
+        var allocator = new TemporaryInstances();
+        Instance held = PoolCheckout.takeOrAllocate(stock, allocator);
         try {
             if (held != pooled || allocator.allocations != 0)
                 throw new AssertionError("A stock hit must skip the allocator");
             failIfEmpty(stock);
 
             try (var owned = PoolCheckout.scoped(PoolCheckout.takeOrAllocate(stock, allocator))) {
-                Frame temporary = owned.get();
-                if (!(temporary instanceof TemporaryFrame) || allocator.allocations != 1)
+                Instance temporary = owned.get();
+                if (!(temporary instanceof TemporaryInstance) || allocator.allocations != 1)
                     throw new AssertionError("A stock miss must allocate once");
                 temporary.bytes[0] = 42;
             }
             if (!stock.isEmpty())
-                throw new AssertionError("A temporary frame must stay outside the stock");
+                throw new AssertionError("A temporary instance must stay outside the stock");
 
             try {
                 PoolCheckout.takeOrAllocate(stock, () -> null);
                 throw new AssertionError("A null fallback must be rejected");
             } catch (NullPointerException expected) {
-                // A fallback must provide an actual frame.
+                // A fallback must provide an actual instance.
             }
         } finally {
             held.releaseReference();
         }
     }
 
-    private static void waitForReturn(ArrayBlockingQueue<Frame> stock, Frame pooled) throws Exception {
-        Frame held = PoolCheckout.takeOrThrow(stock);
-        var nextCheckout = new FutureTask<Frame>(() -> PoolCheckout.takeOrWait(stock));
+    private static void waitForReturn(ArrayBlockingQueue<Instance> stock, Instance pooled) throws Exception {
+        Instance held = PoolCheckout.takeOrThrow(stock);
+        var nextCheckout = new FutureTask<Instance>(() -> PoolCheckout.takeOrWait(stock));
         try {
             Thread.ofPlatform().daemon().start(nextCheckout);
         } finally {
@@ -83,16 +83,16 @@ public final class PoolExhaustion {
         }
 
         // The completed future hands the right from the waiting producer back to us.
-        Frame returned = nextCheckout.get(5, TimeUnit.SECONDS);
+        Instance returned = nextCheckout.get(5, TimeUnit.SECONDS);
         try {
             if (returned != pooled)
-                throw new AssertionError("takeOrWait() must obtain the returned frame");
+                throw new AssertionError("takeOrWait() must obtain the returned instance");
         } finally {
             returned.releaseReference();
         }
     }
 
-    private static void scopeCheckout(ArrayBlockingQueue<Frame> stock, Frame pooled) {
+    private static void scopeCheckout(ArrayBlockingQueue<Instance> stock, Instance pooled) {
         try {
             PoolCheckout.scoped(null);
             throw new AssertionError("scoped() must reject a null instance");
@@ -103,7 +103,7 @@ public final class PoolExhaustion {
         var previous = PoolCheckout.scoped(PoolCheckout.takeOrThrow(stock));
         try (var owned = previous) {
             if (owned.get() != pooled || !stock.isEmpty())
-                throw new AssertionError("The handle must own the checked-out frame");
+                throw new AssertionError("The handle must own the checked-out instance");
         }
 
         var failure = new IllegalStateException("intentional processing failure");
@@ -122,12 +122,12 @@ public final class PoolExhaustion {
             if (expected != failure) throw expected;
         }
         if (stock.peek() != pooled || stock.size() != 1)
-            throw new AssertionError("The exceptional scope must return the frame once");
+            throw new AssertionError("The exceptional scope must return the instance once");
     }
 
     public static void main(String[] args) throws Exception {
-        var stock = new ArrayBlockingQueue<Frame>(1);
-        Frame pooled = new PooledFrame(stock);
+        var stock = new ArrayBlockingQueue<Instance>(1);
+        Instance pooled = new PooledInstance(stock);
         stock.add(pooled);
         allocateOnMiss(stock, pooled);
         waitForReturn(stock, pooled);

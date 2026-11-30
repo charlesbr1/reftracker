@@ -12,6 +12,8 @@ pool = (production/'PoolCheckout.java').read_text()
 jdk = Path(os.environ['JAVA_HOME']) / 'bin'
 lean = os.environ['LEAN']
 mutants = [
+    ('copy the original counter into the clone', 'copy.current = fresh;', 'copy.current = current;',
+     'CloneState', 'clone_paths'),
     ('overwrite a live counter in the id setter', 'id = Objects.requireNonNull(key, "key");',
      'current.rights = RIGHT; id = Objects.requireNonNull(key, "key");', 'CounterDecoder', 'compiled_sites'),
     ('invoke recycle twice', 'if (tryRetire()) release();', 'if (tryRetire()) { release(); release(); }',

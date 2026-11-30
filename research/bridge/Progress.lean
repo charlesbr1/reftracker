@@ -16,6 +16,7 @@ def library : String → Option Method
   | "poolAllocate" => some ⟨0,0,poolAllocatePaths⟩
   | "init Cell" => some ⟨0,0,initCellPaths⟩
   | "init Borrow" => some ⟨0,0,initBorrowPaths⟩
+  | "cloneTracker" => some ⟨1,0,cloneTrackerPaths⟩
   | "initTracker" => some ⟨1,0,initTrackerPaths⟩
   | "ensureUnset" => some ⟨0,0,ensureUnsetPaths⟩
   | "setText" => some ⟨1,0,setTextPaths⟩
@@ -62,7 +63,7 @@ private def checked (m : Method) := m.paths.all fun p =>
   decide (weight p ≤ m.budget) && p.all (fun e =>
     (library (kind e.2)).elim true (fun child => decide (child.rank < m.rank)))
 
-def audited := ["poolInit","poolScoped","poolWait","poolThrow","poolAllocate","init Cell","init Borrow","initTracker","ensureUnset","setText","setLong",
+def audited := ["poolInit","poolScoped","poolWait","poolThrow","poolAllocate","init Cell","init Borrow","initTracker","cloneTracker","ensureUnset","setText","setLong",
   "matches","admit","prepare","acquire","acquireText","acquireLong","retainMany","retainOne",
   "retire","release","releaseText","releaseLong","cleanup","use","borrow","getBorrow",
   "closeBorrow","tryUseText","tryUseLong","tryBorrowText","tryBorrowLong"]

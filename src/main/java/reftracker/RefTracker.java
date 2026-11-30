@@ -92,6 +92,23 @@ public abstract class RefTracker {
     protected RefTracker() {}
 
     /**
+     * Shallow-copies the subclass payload and starts the copy with one unkeyed right.
+     * The subclass controls how its payload and stock should be copied.
+     * @return a copy with independent tracking state
+     * @throws CloneNotSupportedException if the subclass does not implement {@link Cloneable}
+     */
+    @Override
+    protected Object clone() throws CloneNotSupportedException {
+        Cell fresh = new Cell();
+        RefTracker copy = (RefTracker) super.clone();
+        copy.current = fresh;
+        copy.id = null;
+        copy.numericId = 0L;
+        copy.zeroId = false;
+        return copy;
+    }
+
+    /**
      * Sets the text key for a freshly checked-out object. Call one setter once,
      * after filling the payload and before publication. Assigning {@link #id}
      * directly on a fresh checkout is equivalent.

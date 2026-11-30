@@ -197,6 +197,10 @@ def paths(code, locals_, handlers=""):
             item = stack.pop()
             record('init Borrow',stack.pop(),item)
             yield from throwing('java/lang/Error')
+        elif op == 'invokespecial' and symbol == 'Method java/lang/Object.clone:()Ljava/lang/Object;':
+            copy = record('objectClone', stack.pop())
+            yield from throwing('java/lang/CloneNotSupportedException')
+            stack.append(copy)
         elif op == 'invokespecial' and symbol == 'Method java/lang/Object."<init>":()V':
             record('init Object', stack.pop())
         elif op == 'new' and symbol in ('class java/lang/IllegalArgumentException','class java/lang/IllegalStateException'):
@@ -298,7 +302,9 @@ def main():
          '(Ljava/util/Queue;)Ljava/lang/Object;',{0:'stock'}),
         ('poolAllocate','public static <T> T takeOrAllocate(java.util.Queue<? extends T>, java.util.function.Supplier<? extends T>)',
          '(Ljava/util/Queue;Ljava/util/function/Supplier;)Ljava/lang/Object;',{0:'stock',1:'allocator'}),
-        ('initTracker','protected reftracker.RefTracker()','()V',{0:'this'}),
+        ('cloneTracker','protected java.lang.Object clone() throws java.lang.CloneNotSupportedException',
+         '()Ljava/lang/Object;',{0:'this'}),
+        ('initTracker','protected reftracker.RefTracker()', '()V',{0:'this'}),
         ('initCell','private reftracker.RefTracker$Cell()','()V',{0:'this'}),
         ('admit','private boolean admitProbe()','()Z',{0:'this'}),
         ('prepare','private void ensureStandby()','()V',{0:'this'}),

@@ -240,6 +240,35 @@ public final class VerifierDirect {
         }
     }
 
+    private static final class Copyable extends RefTracker implements Cloneable {
+        final Object payload = new Object();
+        int returns;
+        @Override protected void release() { returns++; }
+        Copyable copy() throws CloneNotSupportedException { return (Copyable) super.clone(); }
+    }
+
+    static void independentClone() throws CloneNotSupportedException {
+        for (long key : new long[]{0, Long.MIN_VALUE, 7}) {
+            var original = new Copyable();
+            if (key == 7) original.setCheckoutId("A");
+            else original.setCheckoutId(key);
+            var copy = original.copy();
+            require(copy != original && copy.payload == original.payload);
+            original.releaseReference();
+            original.setCheckoutId("B");
+            require(!copy.acquireReference("A") && !copy.acquireReference(key));
+            copy.setCheckoutId("copy");
+            require(copy.acquireReference("copy"));
+            original.releaseReference("B");
+            require(original.returns == 2 && copy.returns == 0);
+            copy.releaseReference();
+            require(copy.returns == 0);
+            copy.releaseReference();
+            require(copy.returns == 1 && original.returns == 2);
+        }
+        System.out.println("Cloning keeps the payload shallow and isolates checkout keys, rights and callbacks");
+    }
+
     static void duplicateScopedReturn() throws Exception {
         var f = new Frame();
         var scoped = RefTracker.tryBorrow(f, "A");
@@ -311,7 +340,7 @@ public final class VerifierDirect {
     }
 
     public static void main(String[] args) throws Exception {
-        boundaries(); rawUnsignedBoundary(); scoped(); duplicateScopedReturn(); shared(); continuousAcquisition(); publicationById(); partialSubmission(); callbackReentry();
+        boundaries(); rawUnsignedBoundary(); scoped(); duplicateScopedReturn(); independentClone(); shared(); continuousAcquisition(); publicationById(); partialSubmission(); callbackReentry();
         System.out.println("OK bounded admission through the real watermark, "
                 + "three unregistered owners, visible writes, one final recycle, rejection and reentry");
     }

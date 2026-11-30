@@ -37,6 +37,8 @@ structure Call where
 
 /-- Intrinsics and tracker calls used by these three classes, keyed by JVM descriptor. -/
 def resolve : String → Option Call
+  | "Method java/lang/Object.clone:()Ljava/lang/Object;" =>
+    some ⟨0, "objectClone", true, some "java/lang/CloneNotSupportedException"⟩
   | "Method java/lang/Object.\"<init>\":()V" =>
     some ⟨0, "init Object", false, none⟩
   | "Method reftracker/RefTracker$Cell.\"<init>\":()V" =>
@@ -324,6 +326,13 @@ def faultAfterPin (code : Code) (hs : List Handler) (pin : Nat)
     ins.symbol == "Method java/lang/invoke/VarHandle.getAndAdd:(Lreftracker/RefTracker$Cell;J)V")
   let h ← hs.find? (fun h => h.start ≤ next && next < h.stop && h.caught == "any")
   return ⟨h.target,[a "fault"],locals⟩
+
+/-- One execution in which the VM delivers an asynchronous error before pc
+    and no handler covers that instruction (JLS 11.1.3, JVMS 2.10). -/
+def faultAt (code : Code) (hs : List Handler) (pc : Nat) (c : Config) : Option (List Edge) :=
+  if c.pc == pc && (code pc).isSome && !hs.any (fun h => h.start ≤ pc && pc < h.stop) then
+    some [([(pc,op "throws" [a "fault"])],none)]
+  else successors code hs c
 
 def straight (step : Config → Option (List Edge)) : Nat → Config → Option Path
   | 0, _ => none

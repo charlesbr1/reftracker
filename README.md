@@ -170,6 +170,7 @@ For `try-with-resources`, `PoolCheckout.scoped(...)` transfers the right returne
 | `retainOwnedReference()`, `retainOwnedReferences(int n)` | Already own a right and keep it throughout the call. Success adds one or n rights. A refusal adds none. Zero is a successful no-op. Negative n throws. Each concurrent caller needs its own right. |
 | `releaseReference()` | Return one owned right exactly once. The return that ends the checkout invokes `release()`. For cleanup that can run more than once, wrap the right once on the receiving thread with `PoolCheckout.scoped(item)` and close that same handle. |
 | `releaseReference(String id)`, `releaseReference(long id)` | Same ownership precondition. On a mismatch the holder keeps the right and still owes its return. Only the text overload accepts null for an unconditional return. A numeric zero must match. Duplicate returns for the same checkout can consume someone else's right. |
+| `clone()` (protected) | A subclass implementing `Cloneable` can call `super.clone()`. The copy starts with one independent, unkeyed right. The subclass controls copying its payload and choosing its stock. |
 | `acquireReference(String id)`, `acquireReference(long id)` | Starting from a possibly stale Java reference, try to acquire one right for that checkout. Returns false on mismatch, retirement or admission limit. Null is invalid. |
 | `RefTracker.tryUse(item, id, action)` | On success, run the action synchronously and return the right even if it throws. Returns false if acquisition failed. |
 | `RefTracker.tryBorrow(item, id)` | Return a thread-confined `Borrow<T>` or null. `get()` requires an open handle on its owner thread. `close()` returns its right and repeated closes are harmless. |
@@ -260,6 +261,6 @@ sh scripts/check.sh
 
 For browsable API documentation, run `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-Lean replays all 32 concrete methods and constructors. For an observed checkout, it follows rights transferred between holders and counts actual callback instructions in the compiled return paths. Every modeled prefix has at most one callback attempt. After all returns complete, exactly one attempt occurs if and only if no right remains. The proof assumes the documented client contract and a faithful assignment of JVM actions to that checkout. [Proofs and scope](research/bridge/README.md) · [Verification](docs/verification.md)
+Lean replays all 33 concrete methods and constructors. For an observed checkout, it follows rights transferred between holders and counts actual callback instructions in the compiled return paths. Every modeled prefix has at most one callback attempt. When all returns finish the verified paths, exactly one attempt occurs if and only if no right remains. A VM error between the winning return and the callback can leave zero attempts. The proof assumes the documented client contract and a faithful assignment of JVM actions to that checkout. [Proofs and scope](research/bridge/README.md) · [Verification](docs/verification.md)
 
 [MIT License](LICENSE)

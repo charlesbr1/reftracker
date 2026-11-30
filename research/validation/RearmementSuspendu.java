@@ -49,8 +49,8 @@ public final class RearmementSuspendu {
         int before=0,after=0,rearm=0;
         for(int i=0;i<lines.size();i++) {
             String s=lines.get(i);
-            if (s.contains("long pinsBefore =")) before=i+1;
-            if (s.contains("if ((pinsBefore & Long.MAX_VALUE)")) after=i+1;
+            if (s.contains("Cell.PINS.getAndAdd(cell, 1L)")) before=i+1;
+            if (s.contains("if ((cell.pins & Long.MAX_VALUE)")) after=i+1;
             if (s.contains("Cell.RIGHTS.setVolatile(cell, RIGHT)")) rearm=i+1;
         }
         require(before>0 && after>0 && rearm>0);

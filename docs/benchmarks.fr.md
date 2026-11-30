@@ -1,5 +1,7 @@
 # Mesures
 
+Ces mesures précèdent l’ajout d’un champ de 64 bits par cellule de compteur RefTracker et de l’incrément atomique pour la prise par id.
+
 [English](benchmarks.md) · Français · [API et exemples](../README.fr.md)
 
 Cet essai conserve tous les lecteurs dans l’anneau. Pour une tâche qui lit l’instance après le réemploi de sa case d’origine, voir le [benchmark du relais asynchrone](async-handoff.fr.md).

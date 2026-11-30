@@ -167,7 +167,7 @@ A producer publishes into a four-slot Disruptor ring. Each pooled instance holds
 | 1 MiB, asynchronous handoff | **2,388 messages/s** with RefTracker, **2,408** with Netty and **2,321** with fresh instances. The paired rankings changed across rounds. |
 | 1 MiB, all 16 instances returned | RefTracker kept **33.7 MiB** of heap ready for reuse. The JVM allocating new instances fell to **1.7 MiB** after collection. |
 
-Measured on a MacBook Air M2 (4 performance + 4 efficiency cores, 16 GiB), HotSpot 27.0.1.1, G1 with a 256 MiB heap. This twelve-size sweep predates numeric ids. The GC experiments below use the current tracker. [All five strategies, allocation and memory](docs/async-handoff.md) · [Fixed fan-out with synchronized, Netty, Jetty and Disruptor](docs/benchmarks.md)
+Measured on a MacBook Air M2 (4 performance + 4 efficiency cores, 16 GiB), HotSpot 27.0.1.1, G1 with a 256 MiB heap. This twelve-size sweep predates numeric ids. The GC and memory measurements also predate the additional 64-bit probe-ticket field per counter cell. [All five strategies, allocation and memory](docs/async-handoff.md) · [Fixed fan-out with synchronized, Netty, Jetty and Disruptor](docs/benchmarks.md)
 
 ![Throughput for 128 KiB to 1 MiB payloads, with measured rates for all five strategies](docs/charts/slow-large-en.svg)
 
@@ -225,6 +225,6 @@ sh scripts/check.sh
 
 For browsable API documentation, run `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-Lean replays the compiled tracker and checks key matching, bulk reference counts, retirement branches and bounds on atomic operations. The delayed-lookup proof covers same-cell reuse under explicit synchronization-order assumptions. Whole-program correctness under the Java Memory Model remains open. [Bytecode proofs and scope](research/bridge/README.md) · [Proofs and verification](docs/verification.md)
+Lean replays the compiled tracker and checks key matching, bulk reference counts, retirement branches and bounds on atomic operations. The delayed-operation proofs cover credit across same-cell reuse and the generation of a winning return, under explicit execution-to-history bindings. Whole-program correctness under the Java Memory Model remains open. [Bytecode proofs and scope](research/bridge/README.md) · [Proofs and verification](docs/verification.md)
 
 [MIT License](LICENSE)

@@ -51,6 +51,7 @@ def resolve : String → Option Call
     some ⟨1, "init IllegalStateException", false, none⟩
   | "Method java/lang/Thread.currentThread:()Ljava/lang/Thread;" =>
     some ⟨0, "thread", true, none⟩
+  | "Method reftracker/RefTracker$Cell.admitProbe:()Z" => some ⟨0, "admit", true, none⟩
   | "Method reftracker/RefTracker$Cell.ensureStandby:()V" =>
     some ⟨0, "prepare", false, some "java/lang/Error"⟩
   | "Method acquireById:(Ljava/lang/String;J)Z" =>
@@ -143,7 +144,7 @@ private def exec (resolve : String → Option Call) (r : Row)
     return next (a ((s.drop 5).dropRight 1) :: stack)
   if o == "ldc" && s.startsWith "String " then return next (a s :: stack)
   if o == "getstatic" then
-    let some (_,handle) := [("Field STANDBY:", "STANDBY"),
+    let some (_,handle) := [("Field STANDBY:", "STANDBY"), ("Field PINS:", "PINS"), ("Field STARTS:", "STARTS"),
       ("Field reftracker/RefTracker$Cell.RIGHTS:", "RIGHTS"),
       ("Field reftracker/RefTracker$Cell.PINS:", "PINS")].find?
         (fun e => s == e.1 ++ "Ljava/lang/invoke/VarHandle;") | none
@@ -306,5 +307,23 @@ theorem exact_paths {step c paths} (cert : Certified step c paths) :
     · rintro (⟨tail,hm,eq⟩ | ⟨e,he,yes⟩)
       · exact ⟨_,Or.inl rfl,tail,(ia _).mpr hm,eq⟩
       · exact ⟨_,Or.inr he,yes⟩
+
+/-- Deliver one asynchronous failure at the first instruction after a completed
+    void pin. The injected value is on the handler stack, as in JVMS 2.10. -/
+def faultAfterPin (code : Code) (hs : List Handler) (pin : Nat)
+    (locals : List (Nat × Term)) : Option Config := do
+  let (ins,next) ← code pin
+  guard (ins.opcode == "invokevirtual" &&
+    ins.symbol == "Method java/lang/invoke/VarHandle.getAndAdd:(Lreftracker/RefTracker$Cell;J)V")
+  let h ← hs.find? (fun h => h.start ≤ next && next < h.stop && h.caught == "any")
+  return ⟨h.target,[a "fault"],locals⟩
+
+def straight (step : Config → Option (List Edge)) : Nat → Config → Option Path
+  | 0, _ => none
+  | n+1,c => do
+    let [(events,cont)] ← step c | none
+    match cont with
+    | none => return events
+    | some next => return events ++ (← straight step n next)
 
 end RefTracker.Bridge.Jvm

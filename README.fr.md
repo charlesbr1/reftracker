@@ -167,7 +167,7 @@ Le producteur publie dans un anneau Disruptor de quatre cases. Chaque instance c
 | 1 Mio, transmission asynchrone | **2 388 messages/s** avec RefTracker, **2 408** avec Netty et **2 321** avec des instances neuves. Le classement varie selon la ronde. |
 | 1 Mio, après restitution des 16 instances | RefTracker conserve **33,7 Mio** de tas pour réemploi. Avec des instances neuves, la JVM redescend à **1,7 Mio** après collecte. |
 
-Mesures sur MacBook Air M2 (4 cœurs performance et 4 efficacité, 16 Gio), HotSpot 27.0.1.1, G1 avec un tas de 256 Mio. Cette campagne sur douze tailles précède l’ajout des id numériques. Les essais GC ci-dessous utilisent la version actuelle. [Les cinq variantes, l’allocation et la mémoire](docs/async-handoff.fr.md) · [Diffusion fixe avec synchronized, Netty, Jetty et Disruptor](docs/benchmarks.fr.md)
+Mesures sur MacBook Air M2 (4 cœurs performance et 4 efficacité, 16 Gio), HotSpot 27.0.1.1, G1 avec un tas de 256 Mio. Cette campagne sur douze tailles précède l’ajout des id numériques. Les essais GC et mémoire précèdent aussi l’ajout du compteur de sondes sur 64 bits par cellule. [Les cinq variantes, l’allocation et la mémoire](docs/async-handoff.fr.md) · [Diffusion fixe avec synchronized, Netty, Jetty et Disruptor](docs/benchmarks.fr.md)
 
 ![Débits mesurés de 128 Kio à 1 Mio pour les cinq variantes](docs/charts/slow-large-fr.svg)
 
@@ -225,6 +225,6 @@ sh scripts/check.sh
 
 Pour générer la documentation HTML de l’API, exécuter `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-Lean rejoue le bytecode compilé et vérifie les id, le partage par lots, les branches du dernier retour et les bornes sur les opérations atomiques. La preuve d’une prise retardée couvre le réemploi de la même cellule sous des hypothèses explicites d’ordre de synchronisation. La preuve globale selon le modèle mémoire Java reste ouverte. [Preuves sur le bytecode et portée](research/bridge/README.md#du-tracker-compilé-à-lean) · [Preuves et vérifications](docs/verification.md)
+Lean rejoue le bytecode compilé et vérifie les id, le partage par lots, les branches du dernier retour et les bornes sur les opérations atomiques. Lean vérifie le crédit retardé sur une cellule réutilisée et la génération d’un retour retardé, sous les hypothèses de correspondance entre l’exécution et les historiques du modèle. La preuve globale selon le modèle mémoire Java reste ouverte. [Preuves sur le bytecode et portée](research/bridge/README.md#du-tracker-compilé-à-lean) · [Preuves et vérifications](docs/verification.md)
 
 [Licence MIT](LICENSE)

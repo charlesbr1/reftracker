@@ -51,7 +51,7 @@ inspect("RefTracker public final boolean acquireReference(java.lang.String);",
 inspect("RefTracker public final boolean acquireReference(long);", ("Method acquireById:",), 0)
 inspect("RefTracker private boolean matches(java.lang.String, long);", ("String.equals:",), 0)
 inspect("RefTracker private boolean acquireById(java.lang.String, long);",
-        ("Method matches:", "Cell.ensureStandby:",
+        ("Method matches:", "Cell.ensureStandby:", "Cell.admitProbe:",
          "VarHandle.getAndAdd:", "VarHandle.getAndBitwiseOr:"), 4)
 inspect("RefTracker public final boolean retainOwnedReferences(int);",
         ("VarHandle.getAndAdd:",), 1)

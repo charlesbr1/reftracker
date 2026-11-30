@@ -118,8 +118,8 @@ def paths(code, locals_, handlers=""):
             stack.append(term(op.split('_')[1]))
         elif op == 'ldc2_w' and re.fullmatch(r'long -?\d+l', symbol):
             stack.append(term(symbol[5:-1]))
-        elif op == 'getstatic' and symbol == 'Field STANDBY:'+VH:
-            stack.append(term('STANDBY'))
+        elif op == 'getstatic' and symbol in ['Field '+name+':'+VH for name in ('STANDBY','PINS','STARTS')]:
+            stack.append(term(symbol[6:].split(':')[0]))
         elif op == 'getstatic' and symbol in [f'Field {CELL}.{name}:{VH}' for name in ('PINS', 'RIGHTS')]:
             stack.append(term(symbol.split('.')[1].split(':')[0]))
         elif op in ('getfield','putfield') and symbol.startswith('Field '):
@@ -150,6 +150,7 @@ def paths(code, locals_, handlers=""):
                 ('retainOwnedReferences','(I)Z'): (1,'retainMany',True),
                 ('matches', '(Ljava/lang/String;J)Z'): (2, 'matches', True),
                 ('java/lang/String.equals', '(Ljava/lang/Object;)Z'): (1, 'equals', True),
+                (CELL+'.admitProbe', '()Z'): (0, 'admit', True),
                 (CELL+'.ensureStandby', '()V'): (0, 'prepare', False),
                 ('java/lang/invoke/VarHandle.getAndAdd', f'({C}J)J'): (2, 'faa', True),
                 ('java/lang/invoke/VarHandle.getAndAdd', f'({C}J)V'): (2, 'faa', False),
@@ -251,25 +252,25 @@ def main():
             raise ValueError(decl)
     if 'private volatile reftracker.RefTracker$Cell standby;' not in cell:
         raise ValueError('Cell.standby must be volatile')
-    for name in ('pins','rights'):
+    for name in ('pins','rights','starts'):
         if f'private volatile long {name};' not in cell:
             raise ValueError(name)
     # Check the resolved VarHandle targets in the successful class-initialization path.
     code, handlers = method(cell, 'static {}', '()V')
     expected_ops = ['invokestatic', 'astore_0']
-    for field_type in ('getstatic', 'getstatic', 'ldc'):
+    for field_type in ('getstatic', 'getstatic', 'ldc', 'getstatic'):
         expected_ops += ['aload_0', 'ldc', 'ldc', field_type, 'invokevirtual', 'putstatic']
     expected_ops += ['goto', 'astore_0', 'new', 'dup', 'aload_0', 'invokespecial', 'athrow', 'return']
     if ([op for op, _, _ in code.values()] != expected_ops
-            or code[45][1] != '58' or code[49][2] != 'class java/lang/ExceptionInInitializerError'
-            or code[54][2] != 'Method java/lang/ExceptionInInitializerError."<init>":(Ljava/lang/Throwable;)V'
-            or handlers.split() != ['from', 'to', 'target', 'type', '0', '45', '48', 'Class',
+            or code[59][1] != '72' or code[63][2] != 'class java/lang/ExceptionInInitializerError'
+            or code[68][2] != 'Method java/lang/ExceptionInInitializerError."<init>":(Ljava/lang/Throwable;)V'
+            or handlers.split() != ['from', 'to', 'target', 'type', '0', '59', '62', 'Class',
                                      'java/lang/ReflectiveOperationException', '}']):
         raise ValueError('Unexpected class initialization control flow')
     init = cell.split('  static {};')[1].split('goto')[0]
     constants = re.findall(r'// (?:class|string|String|Field|Method) ([^\n]+)', init)
     expected = ['java/lang/invoke/MethodHandles.lookup:()Ljava/lang/invoke/MethodHandles$Lookup;']
-    for field, typ in [('rights','long'),('pins','long'),('standby','cell')]:
+    for field, typ in [('rights','long'),('pins','long'),('standby','cell'),('starts','long')]:
         expected += [CELL,field,'java/lang/Long.TYPE:Ljava/lang/Class;' if typ=='long' else CELL,
                      'java/lang/invoke/MethodHandles$Lookup.findVarHandle:(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/invoke/VarHandle;',
                      field.upper()+':'+VH]
@@ -280,6 +281,7 @@ def main():
     for name, sig, desc, loc in [
         ('initTracker','protected reftracker.RefTracker()','()V',{0:'this'}),
         ('initCell','private reftracker.RefTracker$Cell()','()V',{0:'this'}),
+        ('admit','private boolean admitProbe()','()Z',{0:'this'}),
         ('prepare','private void ensureStandby()','()V',{0:'this'}),
         ('matches','private boolean matches(java.lang.String, long)','(Ljava/lang/String;J)Z',{0:'this',1:'text',2:'number'}),
         ('owned','public final boolean retainOwnedReferences(int)','(I)Z',{0:'this',1:'additional'}),
@@ -309,7 +311,7 @@ def main():
         ('setText','protected final void setCheckoutId(java.lang.String)',f'({STRING})V',{0:'this',1:'text'}),
         ('setLong','protected final void setCheckoutId(long)','(J)V',{0:'this',1:'number'}),
         ('ensureUnset','private void requireUnsetId()','()V',{0:'this'})]:
-        owner = (cell if name in ("initCell","prepare") else
+        owner = (cell if name in ("initCell","prepare","admit") else
                  borrow if name in ("getBorrow","closeBorrow","initBorrow") else tracker)
         seen.add((owner,sig,desc))
         code, handlers = method(owner,sig,desc)

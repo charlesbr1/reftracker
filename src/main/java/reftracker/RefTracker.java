@@ -29,26 +29,44 @@ public abstract class RefTracker {
     private static final long MAX_ADMITTED_PROBES = Integer.MAX_VALUE;
 
     private static final class Cell {
-        private static final long REVIVED = Long.MIN_VALUE;
+        private static final long SEALED = Long.MIN_VALUE;
         private static final VarHandle RIGHTS;
         private static final VarHandle PINS;
         private static final VarHandle STANDBY;
+        private static final VarHandle STARTS;
+        private static final long PROBE_LIMIT = 1L << 62;
         static {
             try {
                 MethodHandles.Lookup lookup = MethodHandles.lookup();
                 RIGHTS = lookup.findVarHandle(Cell.class, "rights", long.class);
                 PINS = lookup.findVarHandle(Cell.class, "pins", long.class);
                 STANDBY = lookup.findVarHandle(Cell.class, "standby", Cell.class);
+                STARTS = lookup.findVarHandle(Cell.class, "starts", long.class);
             } catch (ReflectiveOperationException failure) {
                 throw new ExceptionInInitializerError(failure);
             }
         }
 
         private volatile long rights = RIGHT;
-        // The low 63 bits count active probes, at most one per live Java thread.
-        // The high bit permanently marks a weak revival of a transient zero.
+        // Low bits count acquired pins, including any abandoned during a VM failure.
+        // The high bit seals this cell after a revival or ticket exhaustion.
         private volatile long pins;
         private volatile Cell standby;
+        // Lifetime tickets belong to the physical cell, across in-place checkouts.
+        private volatile long starts;
+
+        private boolean admitProbe() {
+            // At most one prechecked increment per live thread can cross the limit.
+            long observed = starts;
+            if (observed >= 0 && observed < PROBE_LIMIT) {
+                long ticket = (long) STARTS.getAndAdd(this, 1L);
+                if (ticket >= 0 && ticket < PROBE_LIMIT - 1) return true;
+                PINS.getAndBitwiseOr(this, SEALED);
+                return ticket == PROBE_LIMIT - 1;
+            }
+            PINS.getAndBitwiseOr(this, SEALED);
+            return false;
+        }
 
         // Every weak acquisition prepares a successor before it can pin or revive zero.
         // A failed strong CAS means another thread installed a fresh successor.
@@ -113,7 +131,9 @@ public abstract class RefTracker {
     /**
      * Tries to acquire a right on the checkout identified by {@code expectedId}.
      * The caller may hold an old Java reference. On success it must return the right
-     * after its last access. A first probe on a counter cell may allocate a spare cell.
+     * after its last access. A first probe on a counter cell may allocate a spare cell. Each cell admits
+     * at most 2<sup>62</sup> probes over its lifetime and is replaced on final return
+     * after its last ticket is used.
      *
      * @param expectedId checkout id, compared using {@link String#equals(Object)}
      * @return true if acquired, false if the checkout has changed, is closing, or its admission limit is reached
@@ -142,16 +162,17 @@ public abstract class RefTracker {
         Cell cell = current;
         if (!matches(text, number)) return false;
         cell.ensureStandby();
-        long pinsBefore = (long) Cell.PINS.getAndAdd(cell, 1L);
+        if (!cell.admitProbe()) return false;
+        Cell.PINS.getAndAdd(cell, 1L);
         try {
-            // This region does not call user code. Each probe occupies one live thread.
-            if ((pinsBefore & Long.MAX_VALUE) >= MAX_ADMITTED_PROBES) return false;
+            // The void increment leaves no result store outside the handler.
+            if ((cell.pins & Long.MAX_VALUE) > MAX_ADMITTED_PROBES) return false;
             if (current != cell || !matches(text, number)) return false;
             long observed = cell.rights;
             if ((observed & CLOSED) != 0 || (observed >>> 1) >= ADMISSION_WATERMARK) return false;
             long previous = (long) Cell.RIGHTS.getAndAdd(cell, RIGHT);
             // A successful acquisition from zero holds its right until the mark is visible.
-            if (previous == 0L) Cell.PINS.getAndBitwiseOr(cell, Cell.REVIVED);
+            if (previous == 0L) Cell.PINS.getAndBitwiseOr(cell, Cell.SEALED);
             return (previous & CLOSED) == 0;
         } finally {
             Cell.PINS.getAndAdd(cell, -1L);

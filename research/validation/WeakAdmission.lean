@@ -2,11 +2,9 @@ import Lean
 
 namespace WeakAdmission
 
-/-- One physical cell before/after a closing election. Pass and fail are both
-counted at the linearization of the pin FAA. A Java caller suspended between
-its FAA and its subsequent test is already classified by its returned value.
-checked counts exactly the eligible operations that saw an open admissible
-rights word and have not yet executed their credits. -/
+/-- A pin initially contributes to rejected (unchecked or refused). The later
+    volatile load promotes it to eligible only while total is within capacity.
+    Stranded pins keep their contribution. -/
 structure State where
   eligible : Nat
   rejected : Nat
@@ -18,10 +16,9 @@ structure State where
 abbrev capacity : Nat := 2147483647
 abbrev threads : Nat := 9223372036854775807
 /-- Cardinality of a set of distinct positive Java thread identifiers,
-enumerated in decreasing order. The set for an incoming probe consists of
-the already pinned callers on this cell together with the caller about to
-pin. Restricting to such sets is the application of Thread.threadId()'s
-positive, unique-during-lifetime contract and absence of nested pin calls. -/
+enumerated in decreasing order. The precheck-to-ticket interval
+contains at most one active call per live thread. Thread.threadId() is
+positive and unique during a thread’s lifetime. -/
 inductive DistinctPositive : Nat → Nat → Prop where
   | empty (limit : Nat) : DistinctPositive limit 0
   | head {limit id count : Nat} (pos : 0 < id) (bounded : id ≤ limit)
@@ -44,10 +41,10 @@ def good (s : State) :=
   (if s.closed then s.late+s.checked ≤ s.atClose else s.late=0 ∧ s.atClose=0)
 
 inductive Step : State → State → Prop where
-  | pass (s) (simultaneous : DistinctPositive threads (total s+1)) (oldLow : total s < capacity) :
-      Step s {s with eligible := s.eligible+1}
-  | fail (s) (simultaneous : DistinctPositive threads (total s+1)) (oldLow : capacity ≤ total s) :
+  | enter (s) (ticketRoom : total s < 4611686018427387904) :
       Step s {s with rejected := s.rejected+1}
+  | pass (s) (unchecked : 0 < s.rejected) (sample : total s ≤ capacity) :
+      Step s {s with rejected := s.rejected-1, eligible := s.eligible+1}
   | unpinPass (s) (free : s.checked < s.eligible) :
       Step s {s with eligible := s.eligible-1}
   | unpinFail (s) (inflight : 0 < s.rejected) :
@@ -75,8 +72,7 @@ inductive Reach : State → Prop where
 theorem preserves {s t} (h : good s) (st : Step s t) : good t := by
   unfold good total at *
   rcases h with ⟨a,b,c,d,e⟩
-  cases flag : s.closed <;> cases st <;>
-    first | (rename_i ids low; have room := caller_fits ids) | skip
+  cases flag : s.closed <;> cases st
   all_goals simp_all [total,capacity,threads] <;> omega
 
 theorem invariant {s} (r : Reach s) : good s := by

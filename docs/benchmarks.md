@@ -1,5 +1,7 @@
 # Measurements
 
+These measurements predate the extra 64-bit field per RefTracker counter cell and the additional atomic increment for acquisition by id.
+
 English · [Français](benchmarks.fr.md) · [API and examples](../README.md)
 
 This experiment keeps every reader inside the ring. For a task that reads the instance after its original slot has been reused, see the [asynchronous handoff experiment](async-handoff.md).

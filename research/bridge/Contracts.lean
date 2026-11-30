@@ -154,19 +154,45 @@ private def closeEffects (p : Path) :=
 /-- Every successful retirement took one of the two winning elections. -/
 theorem retirement_election : retirePaths.all closeEffects := by decide
 
+def wins (p : Path) := (named p "ireturn" == [args "ireturn" ["1"]])
+def site (p : Path) (pc : Nat) :=
+  (pc == 44 && fastClose p) || (pc == 84 && slowClose p)
+
+theorem winning_site {p : Path} (path : p ∈ retirePaths) (won : wins p) :
+    site p 44 = true ∨ site p 84 = true := by
+  have all : retirePaths.all (fun q => !wins q || site q 44 || site q 84) = true := by decide
+  have cert := List.all_eq_true.mp all p path
+  simpa [won] using cert
+
+/-- Only tickets in [0, 2^62) authorize a pin. Inspect both the preliminary
+    volatile read and the value returned by the atomic increment under contention. -/
+private def ticketEffects (p : Path) :=
+  let pre := compareAt p 8 "iflt no" "@1" "0" && compareAt p 16 "ifge no" "@1" "4611686018427387904"
+  let ordinary := compareAt p 31 "iflt no" "@24" "0" && compareAt p 39 "ifge no" "@24" "4611686018427387903"
+  let last := compareAt p 59 "ifne no" "@24" "4611686018427387903"
+  has p 1 (args "read starts:J" ["this"]) &&
+  onlyIf p "faa" pre (args "faa" ["STARTS","this","1"]) &&
+  onlyIf p "or" (!ordinary) (args "or" ["PINS","this","-9223372036854775808"]) &&
+  (named p "ireturn" == [args "ireturn" [if pre && (ordinary || last) then "1" else "0"]])
+
+theorem ticket_gate : admitPaths.all ticketEffects := by decide
+
 private def probeEffects (p : Path) :=
   let pin := args "faa" ["PINS","@1","1"]
   let unpin := args "faa" ["PINS","@1","-1"]
   let credit := args "faa" ["RIGHTS","@1","2"]
-  let adds := has p 150 credit
-  let marks := compareAt p 159 "ifne no" "@150" "0"
-  let openWord := has p 179 (op "ifne no" [op "lcmp" [args "land" ["@150","1"],a "0"]])
-  (named p "faa" == (if has p 28 pin then (if adds then [pin,credit,unpin] else [pin,unpin]) else [])) &&
+  let adds := has p 161 credit
+  let marks := compareAt p 170 "ifne no" "@161" "0"
+  let openWord := has p 190 (op "ifne no" [op "lcmp" [args "land" ["@161","1"],a "0"]])
+  (has p 38 pin == (has p 19 (args "prepare" ["@1"]) && has p 24 (args "admit" ["@1"]) &&
+    has p 27 (args "ifne yes" ["@24"]))) &&
+  (named p "faa" == (if has p 38 pin then (if adds then [pin,credit,unpin] else [pin,unpin]) else [])) &&
   onlyIf p "or" marks (args "or" ["PINS","@1","-9223372036854775808"]) &&
-  (!adds || (has p 43 (op "iflt yes" [op "lcmp" [args "land" ["@28","9223372036854775807"],a "2147483647"]]) &&
-    has p 100 (args "read reftracker/RefTracker$Cell.rights:J" ["@1"]) &&
-    has p 111 (op "ifne no" [op "lcmp" [args "land" ["@100","1"],a "0"]]) &&
-    has p 122 (op "iflt yes" [op "lcmp" [args "lushr" ["@100","1"],a "4294967295"]]))) &&
+  (!adds || (has p 43 (args "read reftracker/RefTracker$Cell.pins:J" ["@1"]) &&
+    has p 54 (op "ifle yes" [op "lcmp" [args "land" ["@43","9223372036854775807"],a "2147483647"]]) &&
+    has p 111 (args "read reftracker/RefTracker$Cell.rights:J" ["@1"]) &&
+    has p 122 (op "ifne no" [op "lcmp" [args "land" ["@111","1"],a "0"]]) &&
+    has p 133 (op "iflt yes" [op "lcmp" [args "lushr" ["@111","1"],a "4294967295"]]))) &&
   (!ret p "ireturn" || named p "ireturn" == [args "ireturn" [if adds && openWord then "1" else "0"]])
 
 /-- Check the full ordered list of additions, the revival mark and the returned status. -/

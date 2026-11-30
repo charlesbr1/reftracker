@@ -12,6 +12,9 @@ shasum -a 256 "$src"
 "$j" -ea -cp "$classes" reftracker.VerifierDirect
 "$j" -ea -cp "$classes" reftracker.NumericCheckout
 python3 bytecode.py "$classes"
+for scenario in single credit close tickets; do
+    "$j" -ea --add-modules jdk.jdi -cp "$classes" reftracker.ExceptionalPins "$scenario"
+done
 for scenario in aba mark; do
     "$j" -ea --add-modules jdk.jdi -cp "$classes" reftracker.RestitutionSuspendue "$src" "$scenario"
 done

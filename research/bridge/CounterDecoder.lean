@@ -152,20 +152,20 @@ theorem callbacks {x : JMM.Execution} (legal : JMM.Legal x) (keyed : Bool) (cell
     (accepted : project x frames cell t input = some log)
     (start : (JMM.trace x).atTime t (.rights cell) = .word 2)
     (client : PendingReturns.Client keyed (initial root) (CallbackPrefix.physical log))
-    (paths : ReturnProjection.Bound log) :
+    (calls : Nat → Option ReturnProjection.Descriptor) (checked : ReturnProjection.check false calls log) :
     CallbackPrefix.count log ≤ 1 ∧ (0 < CallbackPrefix.count log →
       (ReturnMemory.finalBook (initial root) (CallbackPrefix.physical log)).owners = []) :=
-  ReturnProjection.callbacks legal keyed cell t root log start (replay accepted) client paths
+  ReturnProjection.callbacks legal keyed cell t root log start (replay accepted) client (ReturnProjection.checked checked)
 
 theorem completed {x : JMM.Execution} (legal : JMM.Legal x) (keyed : Bool) (cell t root : Nat)
     (frames : Frames) (input : List Boundary) (log : List CallbackPrefix.Event)
     (accepted : project x frames cell t input = some log)
     (start : (JMM.trace x).atTime t (.rights cell) = .word 2)
     (client : PendingReturns.Client keyed (initial root) (CallbackPrefix.physical log))
-    (paths : ReturnProjection.Complete log) :
+    (calls : Nat → Option ReturnProjection.Descriptor) (checked : ReturnProjection.check true calls log) :
     CallbackPrefix.count log ≤ 1 ∧ (CallbackPrefix.count log = 1 ↔
       (ReturnMemory.finalBook (initial root) (CallbackPrefix.physical log)).owners = []) :=
-  ReturnMemory.callbacks legal keyed cell t root _ _ start (replay accepted) client (ReturnProjection.completed paths)
+  ReturnMemory.callbacks legal keyed cell t root _ _ start (replay accepted) client (ReturnProjection.completed (ReturnProjection.checked checked))
 
 /-- Two legal client interpretations of the same physical interval. Transferring
     an owned right need not change even one tracker field. -/
@@ -226,17 +226,16 @@ example : readback = some [
     .instruction ⟨.subtract 20 20,2⟩, .instruction ⟨.zeroCAS 20,0⟩,
     .instruction ⟨.rearm,1⟩, .callback 20] := rfl
 
-private def firstReturn : JavaReturns.Call :=
-  ⟨releasePaths.get ⟨0,by decide⟩,retirePaths.get ⟨8,by decide⟩,10,10,⟨4,4,0,0⟩,
-   List.get_mem _ _ _,List.get_mem _ _ _,rfl,by exact ⟨rfl,rfl⟩⟩
+private def readerPaths : Nat → Option ReturnProjection.Descriptor
+  | 10 => some ⟨0,8,10,⟨4,4,0,0⟩⟩
+  | 20 => some ⟨1,1,20,⟨4,2,2,0⟩⟩
+  | _ => none
 
-private def lastReturn : JavaReturns.Call :=
-  ⟨releasePaths.get ⟨1,by decide⟩,retirePaths.get ⟨1,by decide⟩,20,20,⟨4,2,2,0⟩,
-   List.get_mem _ _ _,List.get_mem _ _ _,rfl,by exact ⟨by decide,rfl,rfl⟩⟩
-
--- The two reconstructed strands match actual compiled parent and child paths.
-example : readback.map (ReturnProjection.strand 10) = some (CallbackPrefix.events firstReturn) := rfl
-example : readback.map (ReturnProjection.strand 20) = some (CallbackPrefix.events lastReturn) := rfl
+-- Both compiled path pairs qualify. Assigning the same callback to the first
+-- reader preserves its total count but fails the individual path check.
+example : readback.any (ReturnProjection.check true readerPaths) = true := by decide
+example : readback.any (fun es => ReturnProjection.check true readerPaths
+    (es.map fun e => match e with | .callback _ => .callback 10 | x => x)) = false := by decide
 
 -- An unexpected write cannot disappear into the gaps between two returns.
 example : tick ⟨fun _ => .word 2,fun _ => some ⟨0,0,82,.rights 0,.write (.word 2)⟩⟩ labels 0 0 = none := rfl

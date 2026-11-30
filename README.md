@@ -183,6 +183,21 @@ On the same pipeline, with **512 KiB frames** and a **64 MiB G1 heap**, RefTrack
 
 With a **256 MiB** heap the p99s move closer (3.90 and 4.20 ms). At **1 KiB** on the 64 MiB heap, fresh frames still lead in throughput (1.08 vs. 1.02 million messages/s). Heap size, frame size and the in-flight window matter when reproducing the comparison. [Results by payload and heap](docs/async-handoff.md#when-g1-pauses-a-batch)
 
+### When a Full GC occurs
+
+On the **MacBook Air M2 (16 GiB, HotSpot 27.0.1.1)**, each JVM passed **32,768 frames of 512 KiB** after warmup. The producer, relay and reader did the same work in both strategies. Throughput is the median across four JVMs. Full GC counts are per JVM during measurement.
+
+| Collector, heap and trigger | RefTracker (frames/s) | Fresh (frames/s) | Pool Full GCs | Fresh Full GCs |
+|---|---:|---:|---:|---:|
+| G1, 64 MiB, 16 calls | 4,664 | 4,530 | 16 | 16 |
+| G1, 64 MiB, automatic | 4,759 | 4,320 | 0 | 0 |
+| G1, 32 MiB, automatic | 4,587 | 4,267 | 0 | 0 |
+| Serial, 32 MiB, automatic | 4,774 | 4,158 | 0 | 409–508 |
+
+**A requested Full GC pauses the pool too.** With G1, calling `System.gc()` every 2,048 frames after all rights had been returned produced all 16 Full GCs in each JVM. The median individual Full GC pause was **1.53 ms with RefTracker** and **1.48 ms with fresh frames**. All 16 pooled arrays remain reachable between batches. The pool led in throughput in three of the four paired runs with explicit GC.
+
+**Reuse pays when it prevents collections.** With Serial GC and a 32 MiB heap, allocation-driven Full GCs took **9.0%** of elapsed time with fresh frames (median across four JVMs). The pool sustained **14.8% higher throughput** and logged zero GC pauses during measurement. G1 under the same heap limit also completed with zero Full GCs on fresh frames. The measured gain depends on both the workload and the collector. [Method and JVM logs](benchmarks/results-slow/full-gc/) · [Per-trial measurements](benchmarks/results-slow/full-gc/trials.csv)
+
 ## A StringBuilder pool for two readers
 
 A producer formats a text record. One worker reads the symbol, the other checksums the whole text. With a **32-character ASCII body**, Java `+` concatenation reaches **17.47 M messages/s** and allocates **96 bytes/message**. The RefTracker builder pool reaches **4.86 M/s** and allocates **5.74 bytes/message** across the complete path. For this short record, an immutable `String` is simpler to hand off and gives higher throughput.

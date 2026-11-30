@@ -183,6 +183,21 @@ Sur le même pipeline, avec des trames de **512 Kio** et un **tas G1 de 64 Mio**
 
 Avec un tas de **256 Mio**, les p99 se rapprochent (3,90 et 4,20 ms). À **1 Kio** avec le tas de 64 Mio, le neuf garde l’avantage en débit (1,08 contre 1,02 million de messages/s). Le tas, la taille de trame et le nombre de messages en vol comptent pour reproduire ces résultats. [Mesures par taille et par tas](docs/async-handoff.fr.md#quand-g1-suspend-un-lot)
 
+### Quand un Full GC se produit
+
+Sur le **MacBook Air M2 (16 Gio, HotSpot 27.0.1.1)**, chaque JVM a transmis **32 768 trames de 512 Kio** après échauffement. Le producteur, le relais et le lecteur ont effectué le même travail dans les deux variantes. Le tableau donne le débit médian sur quatre JVM et le nombre de Full GC observés par JVM pendant la mesure.
+
+| Collecteur, tas et déclenchement | RefTracker (trames/s) | Trames neuves (trames/s) | Full GC du pool | Full GC du neuf |
+|---|---:|---:|---:|---:|
+| G1, 64 Mio, 16 appels | 4 664 | 4 530 | 16 | 16 |
+| G1, 64 Mio, automatique | 4 759 | 4 320 | 0 | 0 |
+| G1, 32 Mio, automatique | 4 587 | 4 267 | 0 | 0 |
+| Serial, 32 Mio, automatique | 4 774 | 4 158 | 0 | 409–508 |
+
+**Un Full GC imposé suspend aussi le pool.** Avec G1, un appel à `System.gc()` toutes les 2 048 trames, une fois les droits rendus, a provoqué les 16 Full GC prévus dans chaque JVM. La pause médiane par Full GC était de **1,53 ms avec RefTracker** et **1,48 ms avec des trames neuves**. Les 16 tableaux du pool restent accessibles entre les lots. Avec les appels explicites, le pool a mené en débit dans trois des quatre essais appariés.
+
+**Le gain vient des collectes que le recyclage permet d’éviter.** Sous Serial GC à 32 Mio, sans appel explicite, les Full GC ont occupé **9,0 %** du temps écoulé avec les trames neuves (médiane des quatre JVM). Le pool a terminé avec **14,8 % de débit en plus** et aucune pause GC enregistrée pendant la mesure. Avec G1 au même plafond, les trames neuves ont également terminé sans Full GC. Ce résultat mesure le bénéfice du réemploi sur cette charge et dépend du collecteur. [Protocole et journaux JVM](benchmarks/results-slow/full-gc/) · [Mesures par essai](benchmarks/results-slow/full-gc/trials.csv)
+
 ## Un pool de StringBuilder pour deux lecteurs
 
 Un producteur formate un enregistrement texte. Un worker lit le symbole, l’autre calcule la somme de contrôle du texte entier. Avec un corps de **32 caractères ASCII**, la concaténation Java `+` atteint **17,47 M messages/s** et alloue **96 octets/message**. Le pool de builders avec RefTracker atteint **4,86 M/s** et alloue **5,74 octets/message** sur le chemin complet. Pour ce petit message, conserver la simplicité d’une `String` immuable donne aussi un meilleur débit.

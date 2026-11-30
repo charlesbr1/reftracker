@@ -6,39 +6,39 @@ RefTracker helps you manage a **pool of reusable object instances** shared acros
 
 **Recycling a pooled instance does not require a garbage collection.** As soon as the last holder returns its right, RefTracker calls `release()` and your code puts the same instance back in the pool. The next checkout reuses that already allocated object. Other allocations in the application can still trigger a JVM collection.
 
-**Java 21+ · no runtime dependencies.** Once initialized, the direct handoff is garbage-less, with **0 locks, 0 tracker allocations per task, 0 payload copies**. Its counter is *wait-free* assuming bounded atomic primitives. Your queue and recycle callback determine how getting a frame and putting it back behave. The example uses locking queues.
+**Java 21+ · no runtime dependencies.** Once initialized, the direct handoff is garbage-less, with **0 locks, 0 tracker allocations per task, 0 payload copies**. Its counter is *wait-free* assuming bounded atomic primitives. Your queue and recycle callback determine how instances are acquired and returned. The example uses locking queues.
 
 [Run the example](#build-and-verify) · [API](#api) · [Choosing a pool](#when-to-use-it) · [Benchmarks](#when-the-slow-task-outlives-its-ring-slot) · [Verification](docs/verification.md)
 
 ## From the pool to two workers
 
-Here the pooled instance is a byte frame. One producer takes it, fills its 4 KiB payload and sends the same frame to two workers. One reads the header and the other computes a checksum. Each has its own inbox so **both see the frame**. The producer can move on as soon as it has dispatched it. This minimal pool has one frame. Stock it with more frames to allow overlapping checkouts.
+Each `WorkItem` instance holds a 4 KiB byte array. The producer borrows an instance, fills its array and sends the same object to two workers through separate inboxes. One reads the first byte and the other computes a checksum. The producer can move on once it has dispatched the work. This pool holds one instance. Preallocate more to allow overlapping checkouts.
 
 ```java
-var pool = new ArrayBlockingQueue<Frame>(1);
-pool.add(new Frame(pool));
-var left = new ArrayBlockingQueue<Frame>(1);
-var right = new ArrayBlockingQueue<Frame>(1);
+var pool = new ArrayBlockingQueue<WorkItem>(1);
+pool.add(new WorkItem(pool));
+var left = new ArrayBlockingQueue<WorkItem>(1);
+var right = new ArrayBlockingQueue<WorkItem>(1);
 var readers = List.of(left, right);
 
 var header = start(() -> processOne(left, f -> Byte.toUnsignedInt(f.bytes[0])));
 var checksum = start(() -> processOne(right, f -> Arrays.hashCode(f.bytes)));
 
-Frame frame = pool.take();
-Arrays.fill(frame.bytes, (byte) 42);
-int sent = share(frame, readers);
+WorkItem item = pool.take();
+Arrays.fill(item.bytes, (byte) 42);
+int sent = share(item, readers);
 ```
 
-Here `start` launches a worker, `share` gives each accepting inbox one right, and `processOne` returns that right even if processing throws. These helpers belong to the example. It starts two threads for one delivery. For repeated deliveries, keep the workers and inboxes alive across frames. After calling `share`, the producer must acquire a new right before accessing the frame again. The frame's `release()` callback puts it back in the pool once both workers have returned their rights. [Run the complete example](examples/WorkerHandoff.java)
+Here `start` launches a worker, `share` gives each accepting inbox one right, and `processOne` returns that right even if processing throws. These helpers belong to the example. It starts two threads for one delivery. For repeated deliveries, keep the workers and inboxes alive across deliveries. After calling `share`, the producer must acquire a new right before accessing the instance again. The instance’s `release()` callback puts it back in the pool once both workers have returned their rights. [Run the complete example](examples/WorkerHandoff.java)
 
 ```java
-static int processOne(ArrayBlockingQueue<Frame> inbox, ToIntFunction<Frame> work)
+static int processOne(ArrayBlockingQueue<WorkItem> inbox, ToIntFunction<WorkItem> work)
         throws InterruptedException {
-    Frame frame = inbox.take();
+    WorkItem item = inbox.take();
     try {
-        return work.applyAsInt(frame);
+        return work.applyAsInt(item);
     } finally {
-        frame.releaseReference();
+        item.releaseReference();
     }
 }
 ```
@@ -52,56 +52,56 @@ With one preallocated instance and three persistent readers, the allocation chec
 To deliver to N workers and give up the producer’s right, reserve N − 1 extra rights *before the first send*. The following helper also returns rights for rejected deliveries. The destination list is fixed during dispatch.
 
 ```java
-static int share(Frame frame, List<ArrayBlockingQueue<Frame>> readers) {
+static int share(WorkItem item, List<ArrayBlockingQueue<WorkItem>> readers) {
     int count = readers.size();
-    if (count == 0 || !frame.retainOwnedReferences(count - 1)) {
-        frame.releaseReference();
+    if (count == 0 || !item.retainOwnedReferences(count - 1)) {
+        item.releaseReference();
         return 0;
     }
     int sent = 0;
     try {
         for (int i = 0; i < count; i++) {
-            if (readers.get(i).offer(frame)) sent++;
+            if (readers.get(i).offer(item)) sent++;
         }
         return sent;
     } finally {
-        for (int i = sent; i < count; i++) frame.releaseReference();
+        for (int i = sent; i < count; i++) item.releaseReference();
     }
 }
 ```
 
-To pass a frame from one worker to the next, transfer the existing right directly. A successful offer makes the recipient responsible for the return, even if it runs much later. A worker that wants to keep reading after dispatch must retain its own right as well. On shutdown, return the rights for accepted frames discarded from a queue.
+To pass an instance from one worker to the next, transfer the existing right directly. A successful offer makes the recipient responsible for the return, even if it runs much later. A worker that wants to keep reading after dispatch must retain its own right as well. On shutdown, return the rights for accepted items discarded from a queue.
 
 ```java
-static boolean handoff(Frame frame, ArrayBlockingQueue<Frame> inbox) {
-    if (inbox.offer(frame)) return true;
-    frame.releaseReference();
+static boolean handoff(WorkItem item, ArrayBlockingQueue<WorkItem> inbox) {
+    if (inbox.offer(item)) return true;
+    item.releaseReference();
     return false;
 }
 ```
 
 ## Optional acquisition by checkout id
 
-A diagnostic that may skip retired frames can queue the Java reference and the id observed at publication without holding a right while it waits. `tryUse` runs the supplied check synchronously only if it acquires that checkout. The check can safely read the frame until it returns.
+A diagnostic that may skip completed checkouts can queue the Java reference and the id observed at publication without holding a right while it waits. `tryUse` runs the supplied check synchronously only if it acquires that checkout. The check can safely read the instance until it returns.
 
 ```java
-static boolean reportChecksum(Frame frame, String captureId, IntConsumer report) {
-    return RefTracker.tryUse(frame, captureId, f -> report.accept(Arrays.hashCode(f.bytes)));
+static boolean reportChecksum(WorkItem item, String captureId, IntConsumer report) {
+    return RefTracker.tryUse(item, captureId, f -> report.accept(Arrays.hashCode(f.bytes)));
 }
 ```
 
-Choose an id distinct from any earlier checkout of the same object that a pending request could name. Reading the id from the frame when the task wakes up would identify the current checkout. For mandatory work, send a reserved right. A direct handoff needs **no id**.
+Choose an id distinct from any earlier checkout of the same object that a pending request could name. Reading the id from the instance when the task wakes up would identify the current checkout. For mandatory work, send a reserved right. A direct handoff needs **no id**.
 
 An id can be a `String` or a primitive `long`. An id identifies one checkout of the instance. In the subclass, call `setCheckoutId(captureId)` once, after initialization and before publication. Every `long` is valid, including zero. `42L` and `"42"` are distinct keys. Comparison uses primitive equality or `String.equals` and never calls application code. Keeping a numeric sequence in its original form avoids boxing and decimal formatting. [Checkout id benchmarks](research/checkout-ids/README.md)
 
 ## Supply the pool
 
 ```java
-static final class Frame extends RefTracker {
+static final class WorkItem extends RefTracker {
     final byte[] bytes = new byte[4096];
-    private final ArrayBlockingQueue<Frame> pool;
+    private final ArrayBlockingQueue<WorkItem> pool;
 
-    Frame(ArrayBlockingQueue<Frame> pool) { this.pool = pool; }
+    WorkItem(ArrayBlockingQueue<WorkItem> pool) { this.pool = pool; }
 
     void prepare(String captureId, byte value) {
         Arrays.fill(bytes, value);
@@ -117,7 +117,7 @@ static final class Frame extends RefTracker {
 }
 ```
 
-Choose the class and pool size in your application. Here `Frame` extends `RefTracker` directly. The text benchmark uses a tracked wrapper that owns a `StringBuilder`. Create the pooled instances once and size the pool for all of them. On checkout the producer owns one right. Initialize the payload and, if checked lookups are needed, set a numeric or non-null text id before publishing through a thread-safe channel. In `release()`, clear any payload references that should be discarded **before** adding the object to the pool. A new checkout can begin immediately. Concurrent writes to payload data require their own synchronization.
+Choose the class and pool size in your application. Here `WorkItem` extends `RefTracker` directly. The text benchmark uses a tracked wrapper that owns a `StringBuilder`. Create the pooled instances once and size the pool for all of them. On checkout the producer owns one right. Initialize the payload and, if checked lookups are needed, set a numeric or non-null text id before publishing through a thread-safe channel. In `release()`, clear any payload references that should be discarded **before** adding the object to the pool. A new checkout can begin immediately. Concurrent writes to payload data require their own synchronization.
 
 ## API
 
@@ -135,8 +135,8 @@ Choose the class and pool size in your application. Here `Frame` extends `RefTra
 | `protected abstract void release()` | Implement cleanup and publication back to your pool. A callback can immediately start another checkout. |
 
 ```java
-static int readHeaderIfLive(Frame frame, long captureId) {
-    try (var borrow = RefTracker.tryBorrow(frame, captureId)) {
+static int readHeaderIfLive(WorkItem item, long captureId) {
+    try (var borrow = RefTracker.tryBorrow(item, captureId)) {
         return borrow == null ? -1 : Byte.toUnsignedInt(borrow.get().bytes[0]);
     }
 }
@@ -155,24 +155,24 @@ The direct handoff and sharing paths allocate no tracker object per task. A succ
 | Exclusive loans with a factory, limits and idle-object policies | Apache Commons Pool supplies these policies and the borrow/return API. |
 | A task can choose new recipients or keep a pooled instance after its pipeline stage ends | RefTracker tracks each checkout independently. Keep one right per asynchronous user. Instances can return in any order. Checked acquisition can reject stale checkout ids. |
 
-For example, if analysis of frame 12 is slow, frame 13 can go straight back to its own stock as soon as its holders finish. In a gated ring, a consumer that leaves sequence 12 unfinished can eventually hold up the producer at wraparound. If a handler advances its sequence and hands a slot's contents to asynchronous work, it needs a separate ownership arrangement or a copy. A ring can transport a reference to a separately tracked frame. This is also how the benchmark below measures the cost of adding such a lifetime. [Disruptor guide](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Netty](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) · [Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html)
+For example, if a worker is still processing instance A, instance B can return to the pool as soon as its last reader finishes. In a gated ring, a consumer that leaves sequence 12 unfinished can eventually hold up the producer at wraparound. If a handler advances its sequence and hands a slot's contents to asynchronous work, it needs a separate ownership arrangement or a copy. A ring can transport a reference to a separately tracked instance. This is also how the benchmark below measures the cost of adding such a lifetime. [Disruptor guide](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Netty](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) · [Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html)
 
 ## When the slow task outlives its ring slot
 
-A producer publishes into a four-slot Disruptor ring. A relay forwards the frame to a slow reader and continues using it. The first delayed read in every batch takes place **after its ring slot has been reused**. Every strategy verifies the sequence and checksums every byte. This tests the reason to count rights across threads.
+A producer publishes into a four-slot Disruptor ring. Each pooled instance holds a byte array. A relay forwards the instance to a slow reader and continues using it. The first delayed read in every batch takes place **after its ring slot has been reused**. Every strategy verifies the sequence and checksums every byte. This tests the reason to count rights across threads.
 
 | Payload and workload | Measured result |
 |---|---|
-| 64 B, asynchronous handoff | Fresh frames led in all four rounds, **1.72 M frames/s** versus **0.66 M** with RefTracker. |
-| 1 MiB, asynchronous handoff | **2,388 frames/s** with RefTracker, **2,408** with Netty and **2,321** with fresh frames. The paired rankings changed across rounds. |
-| 1 MiB, all 16 frames returned | RefTracker kept **33.7 MiB** of heap ready for reuse. The fresh-frame JVM fell to **1.7 MiB** after collection. |
+| 64 B, asynchronous handoff | Fresh instances led in all four rounds, **1.72 M messages/s** versus **0.66 M** with RefTracker. |
+| 1 MiB, asynchronous handoff | **2,388 messages/s** with RefTracker, **2,408** with Netty and **2,321** with fresh instances. The paired rankings changed across rounds. |
+| 1 MiB, all 16 instances returned | RefTracker kept **33.7 MiB** of heap ready for reuse. The JVM allocating new instances fell to **1.7 MiB** after collection. |
 
 Measured on a MacBook Air M2 (4 performance + 4 efficiency cores, 16 GiB), HotSpot 27.0.1.1, G1 with a 256 MiB heap. This twelve-size sweep predates numeric ids. The GC experiments below use the current tracker. [All five strategies, allocation and memory](docs/async-handoff.md) · [Fixed fan-out with synchronized, Netty, Jetty and Disruptor](docs/benchmarks.md)
 
-![Throughput for 128 KiB to 1 MiB frames, with measured rates for all five strategies](docs/charts/slow-large-en.svg)
+![Throughput for 128 KiB to 1 MiB payloads, with measured rates for all five strategies](docs/charts/slow-large-en.svg)
 
 <details>
-<summary>Throughput for smaller frames (64 B to 64 KiB)</summary>
+<summary>Throughput for smaller payloads (64 B to 64 KiB)</summary>
 
 ![Throughput from 64 B to 1 KiB](docs/charts/slow-small-en.svg)
 
@@ -182,26 +182,26 @@ Measured on a MacBook Air M2 (4 performance + 4 efficiency cores, 16 GiB), HotSp
 
 ## When GC costs show up
 
-With **512 KiB frames and a 64 MiB G1 heap**, the p99 for completing a batch of 16 fell from **5.43 ms** with fresh frames to **3.85 ms** with RefTracker. Median throughput rose from **4,334 to 4,803 frames/s**. The direction held in all four paired rounds. At 1 KiB the fresh frames led in throughput.
+With **512 KiB payloads and a 64 MiB G1 heap**, the p99 for completing a batch of 16 fell from **5.43 ms** with fresh instances to **3.85 ms** with RefTracker. Median throughput rose from **4,334 to 4,803 messages/s**. The direction held in all four paired rounds. At 1 KiB the fresh instances led in throughput.
 
 The producer waits for each batch to finish. These measurements describe batch completion under backpressure. Individual request latency under independently paced arrivals needs a separate test. The 512 KiB array plus its header also crosses G1’s large-object threshold with the measured 1 MiB regions. [JFR timings, heap sizes and pause overlap](docs/async-handoff.md#when-g1-pauses-a-batch)
 
 ### When a Full GC occurs
 
-On the **MacBook Air M2 (16 GiB, HotSpot 27.0.1.1)**, each JVM passed **32,768 frames of 512 KiB** after warmup. The producer, relay and reader did the same work in both strategies. Throughput is the median across four JVMs. Full GC counts are per JVM during measurement.
+On the **MacBook Air M2 (16 GiB, HotSpot 27.0.1.1)**, each JVM passed **32,768 messages of 512 KiB** after warmup. The producer, relay and reader did the same work in both strategies. Throughput is the median across four JVMs. Full GC counts are per JVM during measurement.
 
-| Collector, heap and trigger | RefTracker (frames/s) | Fresh (frames/s) | Pool Full GCs | Fresh Full GCs |
+| Collector, heap and trigger | RefTracker (messages/s) | Fresh (messages/s) | Pool Full GCs | Fresh Full GCs |
 |---|---:|---:|---:|---:|
 | G1, 64 MiB, 16 calls | 4,664 | 4,530 | 16 | 16 |
 | G1, 64 MiB, automatic | 4,759 | 4,320 | 0 | 0 |
 | G1, 32 MiB, automatic | 4,587 | 4,267 | 0 | 0 |
 | Serial, 32 MiB, automatic | 4,774 | 4,158 | 0 | 409–508 |
 
-**A requested Full GC pauses the pool too.** With G1, calling `System.gc()` every 2,048 frames after all rights had been returned produced all 16 Full GCs in each JVM. The median individual Full GC pause was **1.53 ms with RefTracker** and **1.48 ms with fresh frames**. All 16 pooled arrays remain reachable between batches. The pool led in throughput in three of the four paired runs with explicit GC.
+**A requested Full GC pauses the pool too.** With G1, calling `System.gc()` every 2,048 messages after all rights had been returned produced all 16 Full GCs in each JVM. The median individual Full GC pause was **1.53 ms with RefTracker** and **1.48 ms with fresh instances**. All 16 pooled arrays remain reachable between batches. The pool led in throughput in three of the four paired runs with explicit GC.
 
-**With automatic collection, the choice of collector mattered.** With Serial GC and a 32 MiB heap, allocation-driven Full GCs took **9.0%** of elapsed time with fresh frames (median across four JVMs). The pool sustained **14.8% higher throughput** and logged zero GC pauses during measurement. G1 under the same heap limit also completed with zero Full GCs on fresh frames. The measured gain depends on both the workload and the collector. [Method and JVM logs](benchmarks/results-slow/full-gc/) · [Per-trial measurements](benchmarks/results-slow/full-gc/trials.csv)
+**With automatic collection, the choice of collector mattered.** With Serial GC and a 32 MiB heap, allocation-driven Full GCs took **9.0%** of elapsed time with fresh instances (median across four JVMs). The pool sustained **14.8% higher throughput** and logged zero GC pauses during measurement. G1 under the same heap limit also completed with zero Full GCs on fresh instances. The measured gain depends on both the workload and the collector. [Method and JVM logs](benchmarks/results-slow/full-gc/) · [Per-trial measurements](benchmarks/results-slow/full-gc/trials.csv)
 
-**How much of the gain comes from pooling?** We repeated the Serial GC test with Netty’s reference counter and the same 16-entry pool. Across six rounds, median throughput was **4,806 frames/s with RefTracker, 4,823 with Netty and 4,082 with fresh frames**. Each pool led the other in three rounds. Both logged zero GC pauses during measurement, while fresh allocations triggered 509–511 Full GCs per JVM. This workload supports choosing reuse for GC pressure. RefTracker’s additional capability is checked acquisition by checkout id, which the timed handoff does not exercise. [Three-way comparison and raw results](benchmarks/results-slow/full-gc/README.md#same-pool-with-netty)
+**How much of the gain comes from pooling?** We repeated the Serial GC test with Netty’s reference counter and the same 16-entry pool. Across six rounds, median throughput was **4,806 messages/s with RefTracker, 4,823 with Netty and 4,082 with fresh instances**. Each pool led the other in three rounds. Both logged zero GC pauses during measurement, while fresh allocations triggered 509–511 Full GCs per JVM. This workload supports choosing reuse for GC pressure. RefTracker’s additional capability is checked acquisition by checkout id, which the timed handoff does not exercise. [Three-way comparison and raw results](benchmarks/results-slow/full-gc/README.md#same-pool-with-netty)
 
 ## A StringBuilder pool for two readers
 

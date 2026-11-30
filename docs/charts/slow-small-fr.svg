@@ -640,7 +640,7 @@ z
    </g>
   </g>
   <g id="text_81">
-   <text style="font-weight: 700; font-size: 20px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #203e46" x="25.92" y="28.728" transform="rotate(-0 25.92 28.728)">Débit mesuré sur les petites trames</text>
+   <text style="font-weight: 700; font-size: 20px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #203e46" x="25.92" y="28.728" transform="rotate(-0 25.92 28.728)">Débit pour des données de 64 octets à 1 Kio</text>
   </g>
   <g id="text_82">
    <text style="font-size: 12px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #48646c" x="25.92" y="56.0196" transform="rotate(-0 25.92 56.0196)">Messages terminés par seconde · médiane de quatre JVM par variante</text>

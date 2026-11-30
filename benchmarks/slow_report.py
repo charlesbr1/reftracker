@@ -14,9 +14,9 @@ from slow import MODES, SIZES
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "benchmarks/results-slow"
 GROUPS = (
-    ("small", SIZES[:4], "Measured throughput for small frames", "Débit mesuré sur les petites trames"),
-    ("medium", SIZES[4:8], "Measured throughput for mid-sized frames", "Débit mesuré sur les trames intermédiaires"),
-    ("large", SIZES[8:], "Measured throughput for large frames", "Débit mesuré sur les grandes trames"),
+    ("small", SIZES[:4], "Throughput for 64 B to 1 KiB payloads", "Débit pour des données de 64 octets à 1 Kio"),
+    ("medium", SIZES[4:8], "Throughput for 4 to 64 KiB payloads", "Débit pour des données de 4 à 64 Kio"),
+    ("large", SIZES[8:], "Throughput for 128 KiB to 1 MiB payloads", "Débit pour des données de 128 Kio à 1 Mio"),
 )
 COLORS = {"tracked":"#0c7065", "netty":"#5163a5", "gc":"#a34f27", "copy":"#ae4281", "pooledCopy":"#507734"}
 ORDER = ("tracked","netty","gc","pooledCopy","copy")

@@ -2,7 +2,9 @@
 
 [English](README.md) · Français
 
-RefTracker permet à plusieurs workers Java de partager une **instance réutilisable** de votre pool. Chaque emprunt commence avec un droit d’utiliser cette instance. Un worker peut transmettre son droit à une autre tâche, ou en réserver un supplémentaire pour continuer à lire. Quand le dernier droit est rendu, la même instance est disponible pour un nouvel emprunt.
+RefTracker permet de gérer un **pool d’instances réutilisables** partagées entre plusieurs threads Java. Votre application crée les instances et fournit le pool. À chaque emprunt, un worker peut transmettre son droit à une autre tâche ou en réserver un supplémentaire pour continuer à utiliser l’instance.
+
+**Le recyclage se fait sans intervention du garbage collector.** Dès que le dernier utilisateur rend son droit, RefTracker appelle `release()` et votre code remet la même instance dans le pool. Le prochain emprunt réutilise cet objet déjà alloué. Les autres allocations de l’application peuvent toujours déclencher une collecte dans la JVM.
 
 **Java 21+ · aucune dépendance à l’exécution.** Après initialisation, le transfert direct est *garbage-less*, avec **0 verrou, 0 allocation du tracker par tâche, 0 copie du contenu**. Le compteur est *wait-free* si les primitives atomiques sont bornées. Les propriétés de l’emprunt et du retour au pool dépendent de la file et du callback choisis. Les files de l’exemple prennent un verrou.
 

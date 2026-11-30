@@ -2,7 +2,9 @@
 
 English · [Français](README.fr.md)
 
-RefTracker lets Java workers share a **reusable object instance** from your pool. Each checkout starts with one right to use that instance. A worker can transfer its right to another task or retain an extra right and keep reading. The last return makes the same instance available for its next checkout.
+RefTracker helps you manage a **pool of reusable object instances** shared across Java threads. Your application creates the instances and supplies the pool. On each checkout, a worker can transfer its right to another task or retain an extra right and keep using the instance.
+
+**Recycling a pooled instance does not require a garbage collection.** As soon as the last holder returns its right, RefTracker calls `release()` and your code puts the same instance back in the pool. The next checkout reuses that already allocated object. Other allocations in the application can still trigger a JVM collection.
 
 **Java 21+ · no runtime dependencies.** Once initialized, the direct handoff is garbage-less, with **0 locks, 0 tracker allocations per task, 0 payload copies**. Its counter is *wait-free* assuming bounded atomic primitives. Your queue and recycle callback determine how getting a frame and putting it back behave. The example uses locking queues.
 

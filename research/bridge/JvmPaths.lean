@@ -69,6 +69,7 @@ def resolve : String → Option Call
   | "Method reftracker/RefTracker.borrowAcquired:(Lreftracker/RefTracker;)Lreftracker/RefTracker$Borrow;" => some ⟨1,"borrow",true,some "java/lang/Throwable"⟩
   | "Method borrowAcquired:(Lreftracker/RefTracker;)Lreftracker/RefTracker$Borrow;" =>
     some ⟨1, "borrow", true, some "java/lang/Throwable"⟩
+  | "Method reftracker/RefTracker.dropAfterFailure:(Lreftracker/RefTracker;Ljava/lang/Throwable;)V"
   | "Method dropAfterFailure:(Lreftracker/RefTracker;Ljava/lang/Throwable;)V" =>
     some ⟨2, "cleanup", false, some "java/lang/Throwable"⟩
   | "Method java/lang/String.equals:(Ljava/lang/Object;)Z" =>
@@ -237,6 +238,19 @@ def successors (code : Code) (handlers : List Handler) (c : Config) : Option (Li
     let caught := handlers.find? (fun h => h.start ≤ r.pc && r.pc < h.stop &&
       ["any","Class java/lang/Throwable","Class " ++ kind].contains h.caught)
     return [(failed, caught.map (fun h => ⟨h.target,[ex r.pc],c.locals⟩)), normal]
+
+/-- In close's protected region the VM may deliver an Error before an instruction.
+    Handler selection follows table order. Discard the interrupted operand stack
+    and keep the frame's locals (JVMS §2.10). -/
+def closeSuccessors (code : Code) (hs : List Handler) (c : Config) : Option (List Edge) := do
+  let ordinary ← successors code hs c
+  let covers := fun (h : Handler) => h.start ≤ c.pc && c.pc < h.stop
+  if !hs.any covers then return ordinary
+  let handler := hs.find? (fun h => covers h &&
+    ["any", "Class java/lang/Throwable", "Class java/lang/Error"].contains h.caught)
+  let thrown := ex c.pc
+  let target := handler.map (fun h => Config.mk h.target [thrown] c.locals)
+  return ([(c.pc, op "throws" [thrown])], target) :: ordinary
 
 /- A finite derivation covers every outgoing edge. Intermediate states cut the
     kernel computation at single instructions, including branches and exceptions. -/

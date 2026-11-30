@@ -9,6 +9,8 @@ import java.util.function.Consumer;
  * Tracks ownership of one reusable object across threads. Each checkout starts with one
  * right. A handoff transfers responsibility for returning the right and leaves the
  * counter unchanged. The final return calls {@link #release()} on the returning thread.
+ * A VM error can interrupt this thread after it consumes the right and before it calls
+ * {@code release()}. Retrying a raw return can spend a right from a later checkout.
  *
  * <p>Fill the payload before publishing the object through a thread-safe channel.
  * Set a checkout id before publication if clients will acquire by id. Use exactly one
@@ -251,6 +253,8 @@ public abstract class RefTracker {
      * acquired, retained or received this right and must return it exactly once.
      * A duplicate raw return can spend another holder's right. For idempotent
      * close, transfer this right once to {@link PoolCheckout#scoped(RefTracker)}.
+     * If recycling throws, the right has already been consumed and the callback
+     * may already have placed the instance back in stock.
      */
     public final void releaseReference() {
         if (tryRetire()) release();
@@ -377,8 +381,15 @@ public abstract class RefTracker {
             if (thread == null) return;
             if (thread != Thread.currentThread()) throw new IllegalStateException("Close an open borrow on its owning thread");
             T held = item;
-            item = null;
             owner = null;
+            try {
+                item = null;
+            } catch (Error failure) {
+                // The handle is closed and still owes its first return.
+                item = null;
+                dropAfterFailure(held, failure);
+                throw failure;
+            }
             held.releaseReference();
         }
     }

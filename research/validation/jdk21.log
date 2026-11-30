@@ -1,7 +1,7 @@
 java 21.0.1 2023-10-17 LTS
 Java(TM) SE Runtime Environment (build 21.0.1+12-LTS-29)
 Java HotSpot(TM) 64-Bit Server VM (build 21.0.1+12-LTS-29, mixed mode, sharing)
-d3fc62b6bd2febeab2f82079b17fe20b83ce695e0f4f2b5d0e346d2fbac00467  ../../src/main/java/reftracker/RefTracker.java
+b3a1d271edcd42f8572e03e5605cdf50eaa141b066a23c821ec95c6867e2558c  ../../src/main/java/reftracker/RefTracker.java
 Duplicate scoped close preserves a reader's right, reuse and callback failure
 Cloning keeps the payload shallow and isolates checkout keys, rights and callbacks
 OK 80000 valid id acquisitions from four virtual and four platform threads; no spurious refusal
@@ -25,6 +25,8 @@ Tickets: two concurrent prechecks, one final ticket, one refusal.
 Final right consumed; an error before the callback leaves zero dispatches.
 Same cell: delayed lookup for A was refused.
 Same cell: delayed lookup for B acquired B.
+Interrupted Borrow.close preserved the surviving A right.
+Interrupted Borrow.close preserved the surviving B right.
 OK snapshot invalidated by a third right
 OK one right at the fallback subtraction
 OK revived A closed once, detached permanently; B uses another physical cell

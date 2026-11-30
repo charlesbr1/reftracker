@@ -101,12 +101,12 @@ theorem borrow_ownership :
       (!ret p "areturn" || (has p 21 (args "read item:Lreftracker/RefTracker;" ["this"]) &&
         has p 24 (args "areturn" ["@21"])))) &&
     closeBorrowPaths.all (fun p => has p 1 ownerRead &&
-      onlyIf p "release" (has p 6 (args "ifnonnull yes" ["@1"]) &&
+      onlyIf p "release" (!called p "cleanup" && has p 6 (args "ifnonnull yes" ["@1"]) &&
         has p 11 (a "thread") && has p 14 (args "if_acmpeq yes" ["@1","@11"]))
         (args "release" ["@28"]) &&
       (!called p "release" || (has p 28 (args "read item:Lreftracker/RefTracker;" ["this"]) &&
-        has p 34 (args "write item:Lreftracker/RefTracker;" ["this","null"]) &&
-        has p 39 (args "write owner:Ljava/lang/Thread;" ["this","null"]) && atSite p 43 "release"))) := by decide
+        has p 39 (args "write item:Lreftracker/RefTracker;" ["this","null"]) &&
+        has p 34 (args "write owner:Ljava/lang/Thread;" ["this","null"]) && atSite p 59 "release"))) := by decide
 
 theorem set_key :
     ensureUnsetPaths.all (fun p => ret p "return" ==

@@ -158,7 +158,7 @@ A bounded queue supports checkout and out-of-order return. A fixed array can als
 
 `takeOrAllocate` polls the queue once and calls the supplier only when that poll finds no instance. The supplier can create an ordinary Java object, or a tracked temporary object whose final `release()` leaves it outside the pool so the GC can reclaim it. [Runnable example](examples/PoolExhaustion.java) · [Helper source and Javadoc](src/main/java/reftracker/PoolCheckout.java)
 
-For `try-with-resources`, `PoolCheckout.scoped(...)` transfers the right returned by any of the three methods to a `Borrow` handle. The handle returns that right when closed on its owning thread.
+For `try-with-resources`, `PoolCheckout.scoped(...)` transfers the right returned by any of the three methods to a `Borrow` handle. Close it on its owning thread. If the recycle callback throws, the handle stays closed. The callback may already have returned the instance to the pool. Retrying a raw `releaseReference()` can then spend a right from the next checkout.
 
 ## API
 

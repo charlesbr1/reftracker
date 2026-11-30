@@ -37,7 +37,7 @@ def library : String → Option Method
   | "use" => some ⟨3,3,usePaths⟩
   | "borrow" => some ⟨3,3,borrowNewPaths⟩
   | "getBorrow" => some ⟨0,0,getBorrowPaths⟩
-  | "closeBorrow" => some ⟨2,3,closeBorrowPaths⟩
+  | "closeBorrow" => some ⟨3,3,closeBorrowPaths⟩
   | "tryUseText" => some ⟨4,10,tryUseTextPaths⟩
   | "tryUseLong" => some ⟨4,10,tryUseLongPaths⟩
   | "tryBorrowText" => some ⟨4,10,tryBorrowTextPaths⟩

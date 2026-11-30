@@ -158,7 +158,7 @@ Une file bornée prend en charge les emprunts et les retours dans le désordre. 
 
 `takeOrAllocate` tente un seul emprunt et appelle le fournisseur uniquement si le stock est vide au moment du `poll()`. Le fournisseur peut créer un objet Java ordinaire ou une instance temporaire suivie par RefTracker. Dans ce dernier cas, son `release()` final la laisse hors du pool pour que le GC puisse la collecter. [Exemple exécutable](examples/PoolExhaustion.java) · [Code et Javadoc](src/main/java/reftracker/PoolCheckout.java)
 
-Pour `try-with-resources`, `PoolCheckout.scoped(...)` transfère le droit obtenu par l’une des trois méthodes à un `Borrow`. Le handle rend ce droit quand son thread le ferme.
+Pour `try-with-resources`, `PoolCheckout.scoped(...)` transfère le droit obtenu par l’une des trois méthodes à un `Borrow`. Fermez-le sur le thread qui l’a obtenu. Si le callback de recyclage lève une exception, le handle reste fermé. Le callback peut déjà avoir remis l’instance dans le pool. Réessayer ensuite un `releaseReference()` brut peut consommer un droit de l’emprunt suivant.
 
 ## API
 

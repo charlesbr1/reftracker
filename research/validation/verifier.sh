@@ -13,7 +13,7 @@ shasum -a 256 "$src"
 "$j" -ea -cp "$classes" reftracker.NumericCheckout
 "$j" -ea -cp "$classes" reftracker.VerifierKeyless
 python3 bytecode.py "$classes"
-for scenario in single credit close tickets dispatch old-key next-key; do
+for scenario in single credit close tickets dispatch old-key next-key borrow-shared borrow-publish; do
     "$j" -ea --add-modules jdk.jdi -cp "$classes" reftracker.ExceptionalPins "$scenario"
 done
 for scenario in aba mark; do

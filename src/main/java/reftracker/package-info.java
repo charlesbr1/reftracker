@@ -1,2 +1,2 @@
-/** Shared ownership and checked acquisition of reusable Java objects. */
+/** Shared ownership, checked acquisition and producer checkout for reusable Java objects. */
 package reftracker;

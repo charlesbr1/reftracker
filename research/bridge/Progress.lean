@@ -16,10 +16,11 @@ def library : String → Option Method
   | "setText" => some ⟨1,0,setTextPaths⟩
   | "setLong" => some ⟨1,0,setLongPaths⟩
   | "matches" => some ⟨0,0,matchesPaths⟩
+  | "admit" => some ⟨0,2,admitPaths⟩
   | "prepare" => some ⟨1,1,preparePaths⟩
-  | "acquire" => some ⟨2,5,probePaths⟩
-  | "acquireText" => some ⟨3,5,acquireTextPaths⟩
-  | "acquireLong" => some ⟨3,5,acquireLongPaths⟩
+  | "acquire" => some ⟨2,7,probePaths⟩
+  | "acquireText" => some ⟨3,7,acquireTextPaths⟩
+  | "acquireLong" => some ⟨3,7,acquireLongPaths⟩
   | "retainMany" => some ⟨0,1,ownedPaths⟩
   | "retainOne" => some ⟨1,1,retainOnePaths⟩
   | "retire" => some ⟨0,3,retirePaths⟩
@@ -31,10 +32,10 @@ def library : String → Option Method
   | "borrow" => some ⟨3,3,borrowNewPaths⟩
   | "getBorrow" => some ⟨0,0,getBorrowPaths⟩
   | "closeBorrow" => some ⟨2,3,closeBorrowPaths⟩
-  | "tryUseText" => some ⟨4,8,tryUseTextPaths⟩
-  | "tryUseLong" => some ⟨4,8,tryUseLongPaths⟩
-  | "tryBorrowText" => some ⟨4,8,tryBorrowTextPaths⟩
-  | "tryBorrowLong" => some ⟨4,8,tryBorrowLongPaths⟩
+  | "tryUseText" => some ⟨4,10,tryUseTextPaths⟩
+  | "tryUseLong" => some ⟨4,10,tryUseLongPaths⟩
+  | "tryBorrowText" => some ⟨4,10,tryBorrowTextPaths⟩
+  | "tryBorrowLong" => some ⟨4,10,tryBorrowLongPaths⟩
   | _ => none
 
 private def kind : Term → String
@@ -57,7 +58,7 @@ private def checked (m : Method) := m.paths.all fun p =>
     (library (kind e.2)).elim true (fun child => decide (child.rank < m.rank)))
 
 def audited := ["init Cell","init Borrow","initTracker","ensureUnset","setText","setLong",
-  "matches","prepare","acquire","acquireText","acquireLong","retainMany","retainOne",
+  "matches","admit","prepare","acquire","acquireText","acquireLong","retainMany","retainOne",
   "retire","release","releaseText","releaseLong","cleanup","use","borrow","getBorrow",
   "closeBorrow","tryUseText","tryUseLong","tryBorrowText","tryBorrowLong"]
 

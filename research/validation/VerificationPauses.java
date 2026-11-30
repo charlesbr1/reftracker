@@ -87,7 +87,7 @@ public class VerificationPauses {
         String marker;
         switch (mode) {
             case "avant-protection": marker = "cell.ensureStandby()"; break;
-            case "apres-pin": marker = "if ((pinsBefore & Long.MAX_VALUE)"; break;
+            case "apres-pin": marker = "if ((cell.pins & Long.MAX_VALUE)"; break;
             case "apres-validation": marker = "Cell.RIGHTS.getAndAdd(cell, RIGHT)"; break;
             default: throw new IllegalArgumentException(mode);
         }

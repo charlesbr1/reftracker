@@ -10,6 +10,7 @@ from pathlib import Path
 from statistics import mean
 
 import m4_report as report
+from m4_large_stock import PRODUCERS as LARGE_PRODUCERS, STOCKS as LARGE_STOCKS, validate_heap
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +36,8 @@ LABELS = {
     'producer-16': ('16 producers', '16 producteurs'),
     'producer-32': ('32 producers', '32 producteurs'),
     'producer-64': ('64 producers', '64 producteurs'),
+    'manual': ('Direct queue calls', 'Appels directs à la file'),
+    'helper': ('PoolCheckout', 'PoolCheckout'),
 }
 
 
@@ -92,7 +95,8 @@ def core_scenario(name, title, method, threads, params, heap):
 
 
 def experiments(include_parity=False, include_minimal_transport=False, include_ring_scale=False,
-                include_pool_topology=False, include_multi_producer=False, include_ring_producers=False):
+                include_pool_topology=False, include_multi_producer=False, include_ring_producers=False,
+                include_large_stock=False, include_checkout_policy=False):
     directory = 'core'
     rounds = range(1, 4)
     yield Experiment(
@@ -151,6 +155,10 @@ def experiments(include_parity=False, include_minimal_transport=False, include_r
         yield multi_producer_experiment(rounds)
     if include_ring_producers:
         yield ring_producer_experiment(rounds)
+    if include_large_stock:
+        yield large_stock_experiment(rounds)
+    if include_checkout_policy:
+        yield checkout_policy_experiment(rounds)
 
 
 def ring_scale_experiment(rounds):
@@ -243,6 +251,90 @@ def multi_producer_experiment(rounds):
          'puis vérifie 64 octets et rend l’instance avant son prochain emprunt. Chaque producteur détient sa propre '
          'instance pendant le traitement. Cette boucle utilise le pool directement. Le cas avec un seul producteur '
          'sert de témoin apparié.'),
+        report.VOLUME, tuple(scenarios), rounds,
+    )
+
+
+def capacity_label(capacity):
+    return tuple(f'{report.fmt(capacity, 0, lang)} instances' for lang in ('en', 'fr'))
+
+
+def large_stock_experiment(rounds):
+    scenarios = []
+    for size, capacity in LARGE_STOCKS:
+        cases = tuple(Case(
+            f'large-stock-{size}-{capacity}-{producers}', f'producer-{producers}', 'baseline',
+            'bench.LargeStockPool.checkout', producers, {'bytes': str(size), 'instances': str(capacity)}, '512m',
+        ) for producers in LARGE_PRODUCERS)
+        scenarios.append(Scenario(report.columns(report.payload(size), capacity_label(capacity)), cases, 'producer-1'))
+    return Experiment(
+        'large-stock', 'pool-large-stock', ('Up to one million instances', 'Jusqu’à un million d’instances'),
+        ('The benchmark preallocates an ArrayBlockingQueue stock. Each of 1, 9 or 64 JMH producers borrows, fills, '
+         'verifies and returns one instance at a time. Every payload size limits the stock’s combined payload '
+         'to at most 64 MiB. The measured G1 heap is 512 MiB. The paired control uses one producer at the same stock size.',
+         'Le banc préalloue un stock ArrayBlockingQueue. Chacun des 1, 9 ou 64 producteurs JMH emprunte, remplit, '
+         'vérifie et rend une instance à la fois. Le nombre d’instances limite à 64 Mio le total des charges utiles. '
+         'Le tas G1 est réglé à 512 Mio. Le témoin utilise un seul producteur avec le même stock.'),
+        report.VOLUME, tuple(scenarios), rounds,
+    )
+
+
+def large_stock_footprint(data):
+    directory = data / 'large-stock-heap'
+    if not directory.is_dir():
+        return None
+    paths = set()
+    panels = []
+    for size in dict.fromkeys(size for size, _ in LARGE_STOCKS):
+        rows = []
+        for payload, capacity in LARGE_STOCKS:
+            if payload != size:
+                continue
+            samples = []
+            for round_no in range(1, 5):
+                path = directory / f'{round_no}-large-stock-{payload}-{capacity}.json'
+                paths.add(path)
+                record = validate_heap(json.loads(path.read_text()), payload, capacity)
+                samples.append(record['live_heap_delta_bytes'] / 2**20)
+            mode = f'capacity-{capacity}'
+            LABELS[mode] = capacity_label(capacity)
+            rows.append(report.result(mode, samples))
+        panels.append(report.Panel(report.payload(size), tuple(sorted(rows, key=lambda row: row.values[0].median))))
+    report.require(paths == set(directory.glob('[1-9]*.json')), 'Incomplete or unexpected large stock heap probes')
+    note = (
+        'This probe uses the same large stock implementation. It takes five heap samples after explicit GCs before '
+        'allocating the stock and five after. The recorded change is the difference between those medians. Four '
+        'independent JVMs per case. These numbers describe JVM heap use and include the payloads.',
+        'La mesure utilise le même stock que le banc de débit. Elle relève cinq fois le tas après des GC explicites '
+        'avant d’allouer le stock, puis cinq fois après. L’écart est la différence entre les deux médianes. Quatre '
+        'JVM indépendantes par cas. Les chiffres portent sur le tas JVM et incluent les charges utiles.',
+    )
+    return report.Section('pool-large-stock-heap', ('Live heap of large stocks', 'Tas occupé par les grands stocks'), note,
+                          (report.Column(('Heap increase (MiB)', 'Hausse du tas (Mio)'), 2),), tuple(panels),
+                          ('large-stock-heap/summary.csv',))
+
+
+def checkout_policy_experiment(rounds):
+    scenarios = []
+    policies = {'takeOrWait': 'TakeOrWait', 'takeOrThrow': 'TakeOrThrow', 'takeOrAllocate': 'TakeOrAllocate'}
+    stock_labels = {'available': ('stock available', 'stock disponible'), 'empty': ('empty stock', 'stock vide')}
+    for policy, method in policies.items():
+        for stock in (('available', 'empty') if policy == 'takeOrAllocate' else ('available',)):
+            for producers in (1, 3):
+                cases = tuple(Case(
+                    f'checkout-policy-{policy}-{mode}-{stock}-{producers}', mode, 'baseline',
+                    f'bench.PoolCheckoutPolicy.{mode}{method}', producers, {'stock': stock}, '256m',
+                ) for mode in ('manual', 'helper'))
+                title = report.columns(report.columns((policy, policy), stock_labels[stock]), LABELS[f'producer-{producers}'])
+                scenarios.append(Scenario(title, cases, 'manual'))
+    return Experiment(
+        'checkout-policy', 'pool-checkout-policy', ('Producer checkout helpers', 'Aides à l’emprunt côté producteur'),
+        ('Each JMH producer owns a separate ArrayBlockingQueue and fills, checks and returns one 64-byte object per '
+         'operation. Each helper has a paired control with the equivalent direct queue calls. Both allocation paths '
+         'use the same supplier and compare stocked and deliberately empty cases. Bytes allocated per operation include the fallback object.',
+         'Chaque producteur JMH possède sa propre ArrayBlockingQueue. À chaque opération, il remplit, vérifie et rend '
+         'une instance de 64 octets. Chaque aide a pour témoin les appels équivalents à la file. Les deux chemins '
+         'd’allocation utilisent le même fournisseur, avec le stock disponible puis vide. Les octets alloués par opération incluent l’instance temporaire.'),
         report.VOLUME, tuple(scenarios), rounds,
     )
 
@@ -345,7 +437,9 @@ def load(root):
                                   include_ring_scale=(root / 'ring-scale').is_dir(),
                                   include_pool_topology=(root / 'pool-topology').is_dir(),
                                   include_multi_producer=(root / 'multi-producer').is_dir(),
-                                  include_ring_producers=(root / 'ring-producers').is_dir()):
+                                  include_ring_producers=(root / 'ring-producers').is_dir(),
+                                  include_large_stock=(root / 'large-stock').is_dir(),
+                                  include_checkout_policy=(root / 'checkout-policy').is_dir()):
         directory = root / experiment.directory
         files = expected.setdefault(directory, set())
         panels = []
@@ -413,7 +507,7 @@ def ranked_table(section, lang):
     return report.md_table(heading, rows)
 
 
-def document(sections, versions, count, data, docs, lang):
+def document(sections, footprint, versions, count, data, docs, lang):
     title = report.localized(('RefTracker 0.9 pool experiments on Apple M4', 'Expériences RefTracker 0.9 sur le pool, Apple M4'), lang)
     nav = report.localized((
         'English · [Français](benchmarks-m4-pool.fr.md) · [Full M4 campaign](benchmarks-m4.md)',
@@ -440,6 +534,11 @@ def document(sections, versions, count, data, docs, lang):
         path, = section.files
         parts.extend((f'## {title}', report.localized(section.note, lang), f'![{title}](charts/{image})',
                       ranked_table(section, lang), f'[{sources}]({report.link_to(data / path, docs)})'))
+    if footprint:
+        title = report.localized(footprint.title, lang)
+        image = report.render_chart(footprint, lang, docs / 'charts')
+        parts.extend((f'## {title}', report.localized(footprint.note, lang), f'![{title}](charts/{image})',
+                      report.summary_table(footprint, lang), report.data_links(data, footprint.files, docs)))
     parts.append(report.localized((
         '[Reproduce the stock and transport measurements](../benchmarks/m4_supplements.py) · '
         '[Tracker and transport footprint](footprint.md)',
@@ -457,13 +556,14 @@ def main():
     args = parser.parse_args()
     data, docs = args.data.resolve(), args.docs.resolve()
     sections, versions, count = load(data)
+    footprint = large_stock_footprint(data)
     if args.validate_only:
         print(f'{count} supplemental trials validated')
         return
     report.NAMES.update(LABELS)
     (docs / 'charts').mkdir(parents=True, exist_ok=True)
     for lang, name in (('en', 'benchmarks-m4-pool.md'), ('fr', 'benchmarks-m4-pool.fr.md')):
-        (docs / name).write_text(document(sections, versions, count, data, docs, lang), encoding='utf-8')
+        (docs / name).write_text(document(sections, footprint, versions, count, data, docs, lang), encoding='utf-8')
     print(f'{count} supplemental trials · {len(sections) * 2} SVG graphs')
 
 

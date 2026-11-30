@@ -80,5 +80,27 @@ public final class AllocDirect {
         if (total != 0) throw new AssertionError("Check unexpected allocator activity on measured threads");
     }
 
-    public static void main(String[] args) throws InterruptedException { new AllocDirect().run(); }
+    private void probe(int count) {
+        for (int i = 0; i < count; i++) {
+            if (!frame.acquireReference(7L)) throw new AssertionError("Matching checkout refused");
+            frame.releaseReference();
+        }
+    }
+
+    private void measureLookup() {
+        frame.setCheckoutId(7L);
+        probe(WARM);
+        long start = BEAN.getCurrentThreadAllocatedBytes();
+        probe(MEASURE);
+        long bytes = BEAN.getCurrentThreadAllocatedBytes() - start;
+        frame.releaseReference();
+        System.out.printf("warmed_id_lookups=%d allocated_B=%d%n", MEASURE, bytes);
+        if (bytes != 0) throw new AssertionError("Allocation on the warmed id path");
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        var test = new AllocDirect();
+        test.run();
+        test.measureLookup();
+    }
 }

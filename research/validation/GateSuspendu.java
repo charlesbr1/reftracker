@@ -34,7 +34,7 @@ public final class GateSuspendu {
         require(item.acquireReference("A")); // Preallocate spare, leave root as sole owner.
         item.releaseReference();
         for (long marker : new long[]{0, Long.MIN_VALUE}) {
-            for (long low : new long[]{LIMIT, Long.MAX_VALUE - 1}) {
+            for (long low : new long[]{LIMIT, (1L << 62) - 1}) {
                 long before = marker | low;
                 pins.setLong(cell, before);
                 require(!item.acquireReference("A") && pins.getLong(cell) == before);
@@ -63,7 +63,7 @@ public final class GateSuspendu {
         require(item.returns == 0);
         item.releaseReference();
         require(item.returns == 1);
-        System.out.println("OK pin count gate on marked/unmarked cells, highest legal pin entrants and two overlapping accepted/rejected attempts");
+        System.out.println("OK pin count gate on marked/unmarked cells, lifetime boundary and two overlapping accepted/rejected attempts");
     }
 
     public static void main(String[] args) throws Exception {
@@ -71,7 +71,7 @@ public final class GateSuspendu {
         var source = Files.readAllLines(Path.of(args[0]));
         int gate = 0;
         for (int i=0; i<source.size(); ++i)
-            if (source.get(i).contains("if ((pinsBefore & Long.MAX_VALUE)")) gate=i+1;
+            if (source.get(i).contains("if ((cell.pins & Long.MAX_VALUE)")) gate=i+1;
         require(gate > 0);
         var launch = Bootstrap.virtualMachineManager().defaultConnector();
         var params = launch.defaultArguments();

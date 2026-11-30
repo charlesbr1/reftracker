@@ -67,12 +67,14 @@ public final class RefTrackerFootprint {
         private volatile long rights;
         private volatile long pins;
         private volatile Object standby;
+        private volatile long starts;
     }
 
     private static final class CellWithZero {
         private volatile long rights;
         private volatile long pins;
         private volatile Object standby;
+        private volatile long starts;
         private volatile boolean zeroId;
     }
 

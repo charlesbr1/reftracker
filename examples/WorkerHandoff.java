@@ -6,6 +6,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntConsumer;
 import java.util.function.ToIntFunction;
+import reftracker.PoolCheckout;
 import reftracker.RefTracker;
 
 /** Shares a pooled item between two workers, then exercises relay and checked acquisition. */
@@ -36,13 +37,10 @@ public final class WorkerHandoff {
         return false;
     }
 
-    // Each accepted delivery takes one right. The sender returns all unsent rights.
+    // Give each worker an additional right. The producer's right stays in its scope.
     static int share(WorkItem item, List<ArrayBlockingQueue<WorkItem>> readers) {
         int count = readers.size();
-        if (count == 0 || !item.retainOwnedReferences(count - 1)) {
-            item.releaseReference();
-            return 0;
-        }
+        if (!item.retainOwnedReferences(count)) return 0;
         int sent = 0;
         try {
             for (int i = 0; i < count; i++) {
@@ -56,11 +54,8 @@ public final class WorkerHandoff {
 
     static int processOne(ArrayBlockingQueue<WorkItem> inbox, ToIntFunction<WorkItem> work)
             throws InterruptedException {
-        WorkItem item = inbox.take();
-        try {
-            return work.applyAsInt(item);
-        } finally {
-            item.releaseReference();
+        try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(inbox))) {
+            return work.applyAsInt(checkout.get());
         }
     }
 
@@ -71,8 +66,11 @@ public final class WorkerHandoff {
     }
 
     static void shareFromPool() throws Exception {
+        // Create the pool and preallocate one reusable instance.
         var pool = new ArrayBlockingQueue<WorkItem>(1);
         pool.add(new WorkItem(pool));
+
+        // Give each worker a queue that carries references to the instances.
         var left = new ArrayBlockingQueue<WorkItem>(1);
         var right = new ArrayBlockingQueue<WorkItem>(1);
         var readers = List.of(left, right);
@@ -80,9 +78,15 @@ public final class WorkerHandoff {
         var header = start(() -> processOne(left, f -> Byte.toUnsignedInt(f.bytes[0])));
         var checksum = start(() -> processOne(right, f -> Arrays.hashCode(f.bytes)));
 
-        WorkItem item = pool.take();
-        Arrays.fill(item.bytes, (byte) 42);
-        int sent = share(item, readers);
+        WorkItem item;
+        int sent;
+        // Borrow an instance and fill its payload before workers can read it.
+        try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(pool))) {
+            item = checkout.get();
+            Arrays.fill(item.bytes, (byte) 42);
+            // Give each worker its own right. The try block returns the producer's right.
+            sent = share(item, readers);
+        }
 
         if (sent != 2 || header.get(5, TimeUnit.SECONDS) != 42)
             throw new AssertionError("Header delivery failed");
@@ -117,7 +121,11 @@ public final class WorkerHandoff {
 
         var readerB = start(() -> processOne(left, f -> f.bytes[0]));
         var readerC = start(() -> processOne(right, f -> f.bytes[0]));
-        var relay = start(() -> share(relayInbox.take(), destinations));
+        var relay = start(() -> {
+            try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(relayInbox))) {
+                return share(checkout.get(), destinations);
+            }
+        });
         WorkItem item = stock.take();
         item.prepare("capture-A", (byte) 42);
         if (!handoff(item, relayInbox)) throw new AssertionError("Relay queue full");
@@ -146,9 +154,13 @@ public final class WorkerHandoff {
         } finally { numeric.releaseReference(); }
         if (readHeaderIfLive(numeric, 0L) != -1) throw new AssertionError("Idle item accepted");
 
-        WorkItem held = stock.remove();
-        byte[] payload = held.bytes;
-        if (share(held, destinations) != 2) throw new AssertionError("Share failed");
+        WorkItem held;
+        byte[] payload;
+        try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrThrow(stock))) {
+            held = checkout.get();
+            payload = held.bytes;
+            if (share(held, destinations) != 2) throw new AssertionError("Share failed");
+        }
         processOne(left, f -> {
             if (f != held || f.bytes != payload) throw new AssertionError("First reader received a copy");
             return f.bytes[0];
@@ -168,10 +180,12 @@ public final class WorkerHandoff {
         // Keep one inbox full to exercise partial delivery and rejection.
         WorkItem blocker = new WorkItem(new ArrayBlockingQueue<>(1));
         left.add(blocker);
-        WorkItem partial = stock.remove();
-        partial.prepare("capture-C", (byte) 11);
-        if (share(partial, destinations) != 1 || !stock.isEmpty()
-                || processOne(right, f -> f.bytes[0]) != 11)
+        int partial;
+        try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrThrow(stock))) {
+            checkout.get().prepare("capture-C", (byte) 11);
+            partial = share(checkout.get(), destinations);
+        }
+        if (partial != 1 || !stock.isEmpty() || processOne(right, f -> f.bytes[0]) != 11)
             throw new AssertionError("Partial delivery lost a right");
         WorkItem rejected = stock.remove();
         if (handoff(rejected, left) || stock.size() != 1)

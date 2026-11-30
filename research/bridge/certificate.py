@@ -67,5 +67,11 @@ def render(name, code, handlers, initial, graph):
     lines.append(f'theorem {name}Replay : Certified step c{i} {name}Paths := cert{i}')
     lines.append(f'theorem {name}Exact (q : Path) : Executes step c{i} q ↔ q ∈ {name}Paths :=\n'
                  f'  exact_paths {name}Replay q')
+    if name == 'probe':
+        lines.extend([
+            f'private def injected := faultAfterPin code [{hs}] 38 [(4,.atom "@1")]',
+            'theorem postPinCleanup : (injected.bind (straight step 12)) = some [',
+            '  (224,.app "faa" [.atom "PINS",.atom "@1",.atom "-1"]),',
+            '  (229,.app "athrow" [.atom "fault"])] := by rfl'])
     lines.append('end RefTracker.Bridge')
     return '\n'.join(lines) + '\n'

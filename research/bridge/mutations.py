@@ -13,7 +13,8 @@ mutants = [
     ('accept unequal ids', 'numericId == number', 'numericId != number', 'Refinement', 'matching'),
     ('credit three units per right', 'RIGHT * additional', '3L * additional', 'Refinement', 'owned_admission'),
     ('reuse a pinned cell', 'if (cell.pins != 0)', 'if (cell.pins == 0)', 'Refinement', 'extracted_retire'),
-    ('drop the revival mark', 'Cell.REVIVED);', '0L);', 'Contracts', 'probe_accounting'),
+    ('grant an expired ticket', 'return ticket == PROBE_LIMIT - 1;', 'return ticket != PROBE_LIMIT - 1;', 'Contracts', 'ticket_gate'),
+    ('drop the revival mark', 'Cell.SEALED);', '0L);', 'Contracts', 'probe_accounting'),
     ('take the no-write shortcut for numeric zero', '!zeroId && cell.pins == 0',
      'zeroId && cell.pins == 0', 'Contracts', 'sole_unkeyed_path'),
 ]

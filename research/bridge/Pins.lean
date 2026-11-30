@@ -31,12 +31,12 @@ inductive Reach : Pins → Prop where
   | initial : Reach ⟨0,false,0,false⟩
   | step {s t} : Reach s → Move s t → Reach t
 
-private theorem increment (m : Bool) (n : Nat) (cap : n+1 < PhysicalPins.H) :
+theorem increment (m : Bool) (n : Nat) (cap : n+1 < PhysicalPins.H) :
     PhysicalPins.pack m n + 1 = PhysicalPins.pack m (n+1) := by
   apply BitVec.eq_of_toNat_eq
   rw [PhysicalPins.pin m (p:=n+1) cap (by omega), PhysicalPins.decoded m cap]
 
-private theorem decrement (m : Bool) (n : Nat) (cap : n < PhysicalPins.H) (pos : 0 < n) :
+theorem decrement (m : Bool) (n : Nat) (cap : n < PhysicalPins.H) (pos : 0 < n) :
     PhysicalPins.pack m n - 1 = PhysicalPins.pack m (n-1) := by
   apply BitVec.eq_of_toNat_eq
   rw [PhysicalPins.unpin m (p:=n) cap (by omega) pos, PhysicalPins.decoded m (by omega)]

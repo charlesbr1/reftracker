@@ -17,7 +17,8 @@ def render(name, code, handlers, initial, graph):
         lines.append(f'  | {pc} => some (⟨{pc}, {opcode}, {arg}, {symbol}⟩, {fall})')
     lines.append('  | _ => none')
     hs = ', '.join(f'⟨{a},{b},{c},{json.dumps(t)}⟩' for a,b,c,t in handlers)
-    lines.append(f'private def step := successors code [{hs}]')
+    successor = 'closeSuccessors' if name == 'closeBorrow' else 'successors'
+    lines.append(f'private def step := {successor} code [{hs}]')
     terms, fragments, ids, outcomes = {}, {}, {}, {}
 
     def term(t):

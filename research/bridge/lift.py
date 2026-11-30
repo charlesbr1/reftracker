@@ -26,7 +26,7 @@ def method(text, signature, descriptor):
     start = '\n  ' + signature + ';\n    descriptor: ' + descriptor + '\n    Code:\n'
     if text.count(start) != 1:
         raise ValueError('Missing or ambiguous method: ' + signature)
-    section = text.split(start)[1].split('\n\n')[0]
+    section = text.split(start)[1].split('\n\n')[0].rstrip().removesuffix('\n}')
     code, _, handlers = section.partition('    Exception table:')
     rows = {}
     for line in code.splitlines():
@@ -52,7 +52,7 @@ def term(name, *args):
     return Term(str(name), args)
 
 
-def paths(code, locals_, handlers=""):
+def paths(code, locals_, handlers="", *, interrupt_close=False):
     catches = []
     for line in handlers.splitlines():
         if line.strip() and not line.lstrip().startswith("from"):
@@ -108,6 +108,11 @@ def paths(code, locals_, handlers=""):
                     raise ValueError('Unsupported backwards exception edge')
                 yield from visit(handler,[thrown],loc,exception)
 
+        # Deliver one VM error before any instruction in close's protected clear.
+        # The JVM discards the operand stack and retains this frame's locals.
+        if interrupt_close and any(a <= pc < b for a,b,_,_ in catches):
+            yield from throwing('java/lang/Error')
+
         if op.startswith(('aload', 'iload', 'lload')):
             index = op.partition('_')[2] or arg
             stack.append(loc[int(index)])
@@ -148,6 +153,7 @@ def paths(code, locals_, handlers=""):
                 ('release','()V'): (0, 'recycle', False),
                 ('releaseReference','()V'): (0, 'release', False),
                 ('reftracker/RefTracker.releaseReference','()V'): (0, 'release', False),
+                ('reftracker/RefTracker.dropAfterFailure','(Lreftracker/RefTracker;Ljava/lang/Throwable;)V'): (2,'cleanup',False),
                 ('dropAfterFailure','(Lreftracker/RefTracker;Ljava/lang/Throwable;)V'): (2,'cleanup',False),
                 ('java/lang/Throwable.addSuppressed','(Ljava/lang/Throwable;)V'): (1,'suppress',False),
                 ('java/util/function/Consumer.accept','(Ljava/lang/Object;)V'): (1,'accept',False),
@@ -279,7 +285,7 @@ def main():
             or code[59][1] != '72' or code[63][2] != 'class java/lang/ExceptionInInitializerError'
             or code[68][2] != 'Method java/lang/ExceptionInInitializerError."<init>":(Ljava/lang/Throwable;)V'
             or handlers.split() != ['from', 'to', 'target', 'type', '0', '59', '62', 'Class',
-                                     'java/lang/ReflectiveOperationException', '}']):
+                                     'java/lang/ReflectiveOperationException']):
         raise ValueError('Unexpected class initialization control flow')
     init = cell.split('  static {};')[1].split('goto')[0]
     constants = re.findall(r'// (?:class|string|String|Field|Method) ([^\n]+)', init)
@@ -340,9 +346,9 @@ def main():
                  borrow if name in ("getBorrow","closeBorrow","initBorrow") else tracker)
         seen.add((owner,sig,desc))
         code, handlers = method(owner,sig,desc)
-        if handlers.strip() and name not in ('probe','use','cleanup','borrowNew'):
+        if handlers.strip() and name not in ('probe','use','cleanup','borrowNew','closeBorrow'):
             raise ValueError('Unexpected exception handlers in ' + name)
-        traces, graph, catches, start = paths(code,loc,handlers)
+        traces, graph, catches, start = paths(code,loc,handlers,interrupt_close=name == "closeBorrow")
         Path(out).with_name('Replay_' + name + '.lean').write_text(render(name,code,catches,start,graph))
         terms = {}
         def intern(t):

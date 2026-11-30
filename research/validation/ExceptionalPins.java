@@ -13,6 +13,7 @@ import com.sun.jdi.request.EventRequest;
 import com.sun.jdi.request.EventRequestManager;
 import java.lang.reflect.Field;
 import java.util.HashMap;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -21,14 +22,16 @@ import java.util.concurrent.TimeUnit;
 public final class ExceptionalPins {
     private static final int OWNED_CLOSE_CAS = 83;
     private static final int ZERO_CLOSE_CAS = 123;
-    static final InternalError FAULT = new InternalError("injected probe error");
+    static final InternalError FAULT = new InternalError("injected error");
     static final class Item extends RefTracker {
         int callbacks;
         String closedBy;
+        Runnable afterRelease;
         Item() { setCheckoutId("A"); }
         @Override protected void release() {
             callbacks++;
             closedBy = Thread.currentThread().getName();
+            if (afterRelease != null) afterRelease.run();
         }
     }
     static void check(boolean condition, String message) {
@@ -76,6 +79,48 @@ public final class ExceptionalPins {
         var rights = field(cell.getClass(), "rights");
         var starts = field(cell.getClass(), "starts");
         long limit = 1L << 62;
+        if (scenario.startsWith("borrow-")) {
+            boolean publish = scenario.equals("borrow-publish");
+            var nextCheckout = new ArrayBlockingQueue<Item>(1);
+            launch("borrow", () -> {
+                var borrow = RefTracker.tryBorrow(item, "A");
+                check(borrow != null, "expected an A right");
+                var callbackFailure = new IllegalStateException("after publication");
+                if (publish) {
+                    item.releaseReference();
+                    item.afterRelease = () -> {
+                        item.afterRelease = null;
+                        item.setCheckoutId("B");
+                        nextCheckout.add(item);
+                        throw callbackFailure;
+                    };
+                }
+                try {
+                    borrow.close();
+                    throw new AssertionError("expected the injected error");
+                } catch (InternalError e) {
+                    check(e == FAULT, "lost the original error");
+                    var suppressed = e.getSuppressed();
+                    check(publish ? suppressed.length == 1 && suppressed[0] == callbackFailure
+                                  : suppressed.length == 0, "unexpected cleanup failure");
+                }
+                try {
+                    var value = borrow.get();
+                    throw new AssertionError("get() accepted the interrupted handle: " + value);
+                } catch (IllegalStateException closed) { /* expected */ }
+                borrow.close();
+                check(rights.getLong(cell) == 2 && item.callbacks == (publish ? 1 : 0),
+                        "interrupted close spent the wrong number of rights");
+                check((publish ? "B" : "A").equals(item.id), "wrong checkout survived");
+                return null;
+            }).get(15, TimeUnit.SECONDS);
+            Item remaining = publish ? nextCheckout.remove() : item;
+            check(remaining == item, "unexpected published instance");
+            remaining.releaseReference();
+            check(item.callbacks == (publish ? 2 : 1), "remaining owner lost its callback");
+            System.out.println("Interrupted Borrow.close preserved the surviving " + (publish ? "B" : "A") + " right.");
+            return;
+        }
         if (scenario.equals("next-key") || scenario.equals("old-key")) {
             boolean next = scenario.equals("next-key");
             var lookup = launch("old", () -> item.acquireReference(next ? "B" : "A"));
@@ -194,7 +239,7 @@ public final class ExceptionalPins {
         var parked = new HashMap<String, EventSet>();
         try {
             var requests = vm.eventRequestManager();
-            for (String name : new String[]{"reftracker.ExceptionalPins", "reftracker.RefTracker", "reftracker.RefTracker$Cell"}) {
+            for (String name : new String[]{"reftracker.ExceptionalPins", "reftracker.RefTracker", "reftracker.RefTracker$Cell", "reftracker.RefTracker$Borrow"}) {
                 var request = requests.createClassPrepareRequest();
                 request.addClassFilter(name);
                 request.setSuspendPolicy(EventRequest.SUSPEND_ALL);
@@ -209,6 +254,13 @@ public final class ExceptionalPins {
                     if (event instanceof ClassPrepareEvent ready) {
                         var type = ready.referenceType();
                         switch (type.name()) {
+                            case "reftracker.RefTracker$Borrow" -> {
+                                if (scenario.startsWith("borrow-")) {
+                                    var bytes = type.methodsByName("close", "()V").get(0).bytecodes();
+                                    check(Byte.toUnsignedInt(bytes[34]) == 0xb5, "expected first field clear");
+                                    breakpoint(requests, type, "close", 37);
+                                }
+                            }
                             case "reftracker.RefTracker$Cell" -> {
                                 if (scenario.equals("tickets")) breakpoint(requests, type, "admitProbe", 24);
                             }
@@ -233,7 +285,7 @@ public final class ExceptionalPins {
                                         breakpoint(requests, type, "tryRetire", OWNED_CLOSE_CAS);
                                         breakpoint(requests, type, "tryRetire", ZERO_CLOSE_CAS);
                                     }
-                                    case "tickets" -> { }
+                                    case "tickets", "borrow-shared", "borrow-publish" -> { }
                                     default -> throw new AssertionError("unknown scenario: " + scenario);
                                 }
                             }
@@ -247,7 +299,8 @@ public final class ExceptionalPins {
                         String actor = hit.thread().name();
                         long pc = hit.location().codeIndex();
                         String method = hit.location().method().name();
-                        if ((method.equals("releaseReference") && actor.equals("dispatch") && pc == 4)
+                        if ((method.equals("close") && actor.equals("borrow") && pc == 37)
+                                || (method.equals("releaseReference") && actor.equals("dispatch") && pc == 4)
                                 || (method.equals("acquireById") && ((actor.equals("fault") && pc == 41)
                                 || (actor.equals("abandon") && pc == 68)))) {
                             if (actor.equals("fault")) {

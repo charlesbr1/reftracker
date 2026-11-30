@@ -2,6 +2,7 @@ import Lifted
 import OwnedCounter
 import Pins
 import Reutilisation
+import Volatile
 
 namespace RefTracker.Bridge
 
@@ -226,6 +227,57 @@ theorem old_probe_before_rearm
     simp [Pins.count, interval, PhysicalPins.base, PhysicalPins.H, Nat.add_assoc]
   · exact sampled sampleAt branchAt
 
+private def keyObserved (q : Key) (v : Volatile.Stored) : Option Key :=
+  if matchQuery q (Volatile.fields v) = some true then some q else none
+
+private theorem clear_hides (q : Key) : keyObserved q (Volatile.clearedValue q) = none := by
+  unfold keyObserved
+  apply if_neg
+  rw [matching]
+  cases q with
+  | text s => simp [Volatile.clearedValue,Volatile.fields,CheckoutKey.accepts]
+  | number n =>
+    by_cases z : n = 0
+    · subst n; simp [CheckoutKey.accepts,Volatile.fields,Volatile.clearedValue]
+    · simp only [Volatile.clearedValue,CheckoutKey.accepts,if_neg z,Volatile.fields]
+      exact Ne.symm z
+
+/-- Derive the logical id history from the *one physical volatile field* read by
+    matches. The read names its source write under synchronization-order consistency. -/
+theorem old_probe_from_volatile_read
+    {p r : Path} (pPath : p ∈ probePaths) (rPath : r ∈ retirePaths)
+    (adds : uses p "faa" "RIGHTS") (reuses : uses r "set" "RIGHTS")
+    (a : Schedule p) (b : Schedule r) (old : Key) (consistent : consistentRetirement r old)
+    (writes : Reuse.Log Volatile.Stored) (value : Volatile.Stored)
+    (read : Volatile.Reads writes (a.tick 75) value)
+    (result : has p 75 revalidate → has p 78 (op "ifne yes" [atom "@75"]) →
+      matchQuery old (Volatile.fields value) = some true)
+    (hide : clears r old → writes.write (b.tick (fieldCleared old).1) = some (Volatile.clearedValue old))
+    (fresh : ∀ t v, b.tick (fieldCleared old).1 < t → t < a.tick 75 →
+      writes.write t = some v → matchQuery old (Volatile.fields v) ≠ some true)
+    (pins : Pins) (history : Pins.Timeline (a.tick 28) (a.tick 197) (b.tick 127) pins)
+    (sampled : has r 127 sample → has r 132 zeroBranch → pins.word = 0)
+    (distinct : a.tick 75 ≠ b.tick (fieldCleared old).1)
+    (distinctUnpin : b.tick 127 ≠ a.tick 197) :
+    a.tick 150 < b.tick 162 := by
+  refine old_probe_before_rearm pPath rPath adds reuses a b
+    (Volatile.mapLog (keyObserved old) writes) old consistent pins history distinctUnpin
+    ?_ ?_ sampled distinct ?_
+  · intro checked passed
+    apply (checkout_match _ _).mpr
+    rw [Volatile.map_before, Volatile.observation read]
+    simp [keyObserved, result checked passed]
+  · intro clearsKey
+    simp [Volatile.mapLog,hide clearsKey,clear_hides]
+  · intro t v lo hi entry
+    cases w : writes.write t with
+    | none => simp [Volatile.mapLog,w] at entry
+    | some stored =>
+      have bad := fresh t stored lo hi w
+      simp [Volatile.mapLog,w,keyObserved,bad] at entry
+      simp [←entry]
+
+#print axioms old_probe_from_volatile_read
 #print axioms checkout_match
 #print axioms delayed_credit
 #print axioms old_probe_before_rearm

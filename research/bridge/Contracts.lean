@@ -53,6 +53,12 @@ theorem forwarding :
     releaseLongPaths.all (fun p => has p 3 (args "matches" ["this","null","number"]) &&
       onlyIf p "release" (has p 6 (args "ifeq no" ["@3"])) (args "release" ["this"])) := by decide
 
+/-- Winning retirement and successful completion of application recycling are distinct
+    events. A failing invocation can propagate immediately after the winning return. -/
+theorem failed_recycle_path : releasePaths.contains [
+    (1,args "retire" ["this"]), (4,args "ifeq no" ["@1"]),
+    (8,args "recycle" ["this"]), (8,args "throws" ["!8"])] := by decide
+
 private def useEntry (method : String) (p : Path) :=
   has p 3 (args "nonnull" ["action","String action"]) &&
   onlyIf p method (!atSite p 3 "throws") (args method ["item","key"]) &&

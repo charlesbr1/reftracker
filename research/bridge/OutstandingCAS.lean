@@ -1,4 +1,5 @@
 import Synchronization
+import Exclusive
 
 namespace RefTracker.Bridge.OutstandingCAS
 open Joint
@@ -15,8 +16,7 @@ def attempt (tr : Trace) (cell t : Nat) : Option Nat := do
   guard (e.loc == .rights cell && e.pc == 123)
   return e.call
 
-def Pending (tr : Trace) (c id t : Nat) := ∃ a, a < t ∧ debit tr c a = some id ∧
-  ∀ k, a < k → k < t → attempt tr c k ≠ some id
+def Pending (tr : Trace) (c id t : Nat) := Owed (debit tr c) (attempt tr c) id t
 
 private theorem subtracts {tr : Trace} (ok : Consistent tr) {c t i}
     (hit : debit tr c t = some i) :
@@ -47,38 +47,10 @@ theorem pending_unique {tr : Trace} (ok : Consistent tr) (c : Nat)
     (t : Nat) (clean : ∀ k, k < t → ¬ZeroExit tr c k) :
     ∀ id, Pending tr c id t →
       tr.atTime t (.rights c) = .word 0 ∧ ∀ j, Pending tr c j t → j = id := by
-  induction t with
-  | zero => rintro _ ⟨_,lt,_⟩; omega
-  | succ t ih =>
-    have prev := ih (fun k lt => clean k (by omega))
-    have old {i} (p : Pending tr c i (t+1)) :
-        debit tr c t = some i ∨ (Pending tr c i t ∧ attempt tr c t ≠ some i) := by
-      obtain ⟨a,lt,step,waiting⟩ := p
-      by_cases eq : a = t
-      · exact .inl (eq ▸ step)
-      · exact .inr ⟨⟨a,by omega,step,fun k lo hi => waiting k lo (by omega)⟩,
-          waiting t (by omega) (by omega)⟩
-    intro id p
-    rcases old p with new | ⟨before,stays⟩
-    · have word := subtracts ok new
-      refine ⟨word.2,fun j q => ?_⟩
-      rcases old q with newJ | ⟨earlier,_⟩
-      · exact Option.some.inj (newJ.symm.trans new)
-      · have z := (prev j earlier).1
-        rw [word.1] at z; contradiction
-    · obtain ⟨zero,only⟩ := prev id before
-      have none : attempt tr c t = none := by
-        cases h : attempt tr c t with
-        | none => rfl
-        | some j => exact (stays ((only j (paired t j h)) ▸ h)).elim
-      refine ⟨?_,fun j q => ?_⟩
-      · apply Classical.byContradiction
-        intro nz
-        exact clean t (by omega) ⟨zero,nz,none⟩
-      · rcases old q with opened | ⟨waiting,_⟩
-        · have two := (subtracts ok opened).1
-          rw [zero] at two; contradiction
-        · exact only j waiting
+  apply exclusive (debit tr c) (attempt tr c) (fun tick => tr.atTime tick (.rights c) = .word 0) _ paired t clean
+  intro k id hit
+  obtain ⟨two,zero⟩ := subtracts ok hit
+  exact ⟨fun z => by have h := two.symm.trans z; contradiction,zero⟩
 
 /-- A delayed fallback cannot cross a nonzero handback with its debt unpaid
     unless the physical trace already contains a non-CAS transition out of zero. -/

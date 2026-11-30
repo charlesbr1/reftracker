@@ -1,7 +1,6 @@
 {
   "schema": 2,
   "provenance": {
-    "git_revision": "f4f68ceb97d05daf86ae6c632f372ba1276e6566",
     "source_sha256": "44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709",
     "input_sha256": {
       "benchmarks/FullGc.java": "c82ebb210db124031e65e862556576449abe72ae51be06b324fc3a99134d0944",
@@ -19,20 +18,13 @@
       "benchmarks/slow.py": "8533bcf0983a7f368e636e8846c10363a7928812c8b1510e324f80f5c3c28b1b",
       "benchmarks/sustained_gc.py": "709bc1ac386a4484a7a03867d2ed6949447efde50f75f79408889ff710e88922",
       "benchmarks/text_fanout.py": "b9f36f5fc0e10f0300e631a66aeb9b4ce2aca0bd8f7e8f81c0b8731f9cafbd94",
-      "research/bench/bench/Partage.java": "8e55e0be9289958e28c8738a6fbffc0a858b68aec83751eb2fe6591ce409aa51",
       "research/bench/controler.py": "dd8357403351ce7a6ab94eddcfe216e681d43f9732dbcc57b5eda312f91ae124",
-      "research/bench/mail/RefTracker.java": "5a1ef7c09abfdf14ef442d3da1de65e18a76d338144a61096fa28ce85e2abcef",
       "research/bench/mesurer.py": "6123c03167304a4e470d41d74937e26ca4dfcb5ef720cfa24097ea0a1f416656",
-      "research/bench/precedent/RefTracker.java": "24556ddb77271a89d2ac82e9617be9ea818f7223e7bf9df352304c9fe8b8ffed",
-      "research/bench/serialise/Partage.java": "454ece38374cfc93327dbbf9090801e91c1739c77a1999e045df7fd4900da7da",
       "research/checkout-ids/CheckoutIds.java": "e4b8dd78e291b8ecb02ab7a416adcf88ddc7139c495c1021b9ab537f25691c44",
       "research/checkout-ids/measure.py": "8987df4ee2f2e290a12874a40dc6f6ad45cde9afbf785f4ce05807ca87147761",
-      "research/identifiant/ParId.java": "4753c40c4c53ef66b54d1bcf61f7508706b5db8102d2b69c11e4ae6a13c52310",
-      "research/identifiant/mesurer-id.py": "e85de5531af22cbd0fb2881ffb8bc97d53352b3a08e5f3402615dccfc3a78912",
       "research/source/RefTracker.java": "0cfa8fba5b9408aa73339b29c45b697cee077cd05937b27ecc608b5ff3e8ace7",
       "src/main/java/reftracker/RefTracker.java": "44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709"
     },
-    "prototype_git_revision": "52d97cd676fb84d8838138b0058b02f4648fdd78",
     "java_version": "java 27.0.1.1 2026-11-17\nJava(TM) SE Runtime Environment (build 27.0.1.1+4-22)\nJava HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing)",
     "machine": {
       "cpu": "Apple M4",
@@ -47,12 +39,9 @@
       "architecture": "arm64"
     }
   },
-  "started_utc": "2026-11-30T03:31:02+00:00",
   "stages": {
     "checkout-ids": {
       "status": "complete",
-      "attempt": "attempts/checkout-ids-f7vv8vve",
-      "started_utc": "2026-11-30T03:31:02+00:00",
       "planned_jvms": 40,
       "expected_rows": 40,
       "configuration": {
@@ -67,8 +56,6 @@
           "jmh-raw": "research/checkout-ids/public-api-raw"
         }
       },
-      "runner_sha256": "4e0ed0632988e71d47ad404a3c08b8892fe8d232cc3ef8085f2c39c4c08121a1",
-      "finished_utc": "2026-11-30T03:32:34+00:00",
       "files": {
         "research/checkout-ids/public-api.csv": "36634ccdf88860ed8ddd1580871d7f669c9862a1676d7b3569576836cd846007",
         "research/checkout-ids/public-api-raw/fork-0001.json": "d03eaca16a8d9a5e76344ffceca3c73f8ce03e1f914d88f36dc9215fd081efa7",
@@ -115,8 +102,6 @@
     },
     "ring": {
       "status": "complete",
-      "attempt": "attempts/ring-g8g6vljn",
-      "started_utc": "2026-11-30T03:42:09+00:00",
       "planned_jvms": 192,
       "expected_rows": 192,
       "configuration": {
@@ -130,8 +115,6 @@
           "data": "results-ring"
         }
       },
-      "runner_sha256": "4e0ed0632988e71d47ad404a3c08b8892fe8d232cc3ef8085f2c39c4c08121a1",
-      "finished_utc": "2026-11-30T03:53:27+00:00",
       "files": {
         "results-ring/1-1024-gc.json": "79a1963fddddccf5d945b9f51626a06123f8952c86d365fde094b42d1631b389",
         "results-ring/1-1024-jetty.json": "2d2e6ab740c2123bbc00c368e14db20d87c998c91310fb0d824d83716f11e9d9",
@@ -330,8 +313,6 @@
     },
     "memory": {
       "status": "complete",
-      "attempt": "attempts/memory-53w5_lz6",
-      "started_utc": "2026-11-30T03:53:27+00:00",
       "planned_jvms": 192,
       "expected_rows": 576,
       "configuration": {
@@ -345,16 +326,12 @@
           "data": "results-memory"
         }
       },
-      "runner_sha256": "4e0ed0632988e71d47ad404a3c08b8892fe8d232cc3ef8085f2c39c4c08121a1",
-      "finished_utc": "2026-11-30T03:54:55+00:00",
       "files": {
         "results-memory/forks.csv": "8f3d480ab3e1f0a945835cd9056d042578b7ac770dd9e043c4223b2e68b140b0"
       }
     },
     "slow-throughput": {
       "status": "complete",
-      "attempt": "attempts/slow-throughput-25pfbpcq",
-      "started_utc": "2026-11-30T03:54:55+00:00",
       "planned_jvms": 240,
       "expected_rows": 240,
       "configuration": {
@@ -371,8 +348,6 @@
           "data/jmh.jsonl.gz": "results-slow/jmh.jsonl.gz"
         }
       },
-      "runner_sha256": "4e0ed0632988e71d47ad404a3c08b8892fe8d232cc3ef8085f2c39c4c08121a1",
-      "finished_utc": "2026-11-30T04:04:14+00:00",
       "files": {
         "results-slow/forks.csv": "ef24fda9ef6aa7308cb76f61a7e4ae886fb4396056829c9b947399448b448665",
         "results-slow/jmh.jsonl.gz": "b7fc2b74fe8b33d5e028ff51f479a575957631c9db502fe1a8d067f199cd5c74"
@@ -380,8 +355,6 @@
     },
     "text": {
       "status": "complete",
-      "attempt": "attempts/text-3u743mvj",
-      "started_utc": "2026-11-30T04:05:06+00:00",
       "planned_jvms": 60,
       "expected_rows": 60,
       "configuration": {
@@ -396,8 +369,6 @@
           "jmh-raw": "results-slow/text-fanout-raw"
         }
       },
-      "runner_sha256": "4e0ed0632988e71d47ad404a3c08b8892fe8d232cc3ef8085f2c39c4c08121a1",
-      "finished_utc": "2026-11-30T04:07:26+00:00",
       "files": {
         "results-slow/text-fanout.csv": "bc01674c760b76f634ba83e1d402080f9e416c0ad4bd0ef0305f8a8253066066",
         "results-slow/text-fanout-raw/fork-0001.json": "3cc8a65587cc224883e6d6fc7c825676c0ca6603a54e031e0dbf0870698634ad",
@@ -463,50 +434,11 @@
       }
     }
   },
-  "runner_history": [
-    {
-      "sha256": "4e0ed0632988e71d47ad404a3c08b8892fe8d232cc3ef8085f2c39c4c08121a1",
-      "first_used_utc": "2026-11-30T03:31:02+00:00"
-    }
-  ],
   "publication": {
     "phase": "initial completed measurements",
     "original_file_sha256": {}
   },
   "supplement_artifact_sha256": {
-    "core": {
-      "1-recycle-direct-baseline.json": "1deca505c915b806d5a9a039392c7b433f8c721fb0082cadc8d65165125b2477",
-      "1-recycle-direct-sole-fused.json": "3cf7b0e1eb0917b587a08416633c071ed4584f2110b311dde2172a10d83e8c60",
-      "1-recycle-text-baseline.json": "2bc0bf58c0e774dcc5fefcaa92382c95bda1d2b856e1c44a568b8b875b59c09a",
-      "1-recycle-text-sole-fused.json": "0e2971199d1e5de2dc219e45060df5982cbf3ca85dd4a6cc6d129e55c9c91e36",
-      "1-ring-9-64-baseline.json": "5928357d25f55bb0cb5c3d3ba90b8ebabb615081f8c13c8d427c2e7d8c9a48b3",
-      "1-ring-9-64-sole-fused.json": "19603d1d935c9b75be73ca174e6166b632c09d42e2c40a1d272e443b8c1a01d3",
-      "1-stock-1-64-arrayBlockingQueue-none-baseline.json": "4701d2a576674e9468c4b3efaf105349f33996ad1766e028061d67f342173fa5",
-      "1-stock-1-64-arrayBlockingQueue-none-sole-fused.json": "df37b305ed0a286dd9925fbd6e23a3afede4ba04f0e6893e8717cf5a7710dc2f",
-      "1-stock-3-64-arrayBlockingQueue-none-baseline.json": "63bbbc9b02ee46785e92faf4585299a3e8d63193f99555f3a454e2c0aa70fc0c",
-      "1-stock-3-64-arrayBlockingQueue-none-sole-fused.json": "ef4a848958b616ea42a0081d61c1bf931d5ae49eea966c5c9886826f8bdc1965",
-      "2-recycle-direct-baseline.json": "37478b1b94fa7454f4d6f5ce561b79ec6b12de616abcbeb532e2bfa31d4844f0",
-      "2-recycle-direct-sole-fused.json": "6a18f0c21b45cefac1065733d3c84e4601e6425e6dab7dc45fa1ef2b4629c189",
-      "2-recycle-text-baseline.json": "c59ca3c71c614a28329d323c4b831b737f62ab824c0b8710e9835dda81347794",
-      "2-recycle-text-sole-fused.json": "90d1b6c190b078d0b7185c1827d2b6928c4ef877d0ec6a52e82f8a11ca39f8f5",
-      "2-ring-9-64-baseline.json": "1eb02678236b3fae85fd139317f49e381bc3104973593915958f2bd6eed2c4df",
-      "2-ring-9-64-sole-fused.json": "eae6b7b0361a8e756320aedea773e8d12c74c69a14353b23f673871bbb230e97",
-      "2-stock-1-64-arrayBlockingQueue-none-baseline.json": "a0ffde08c338db1846c89d4042861cc34e57e65155aa673aeb2ee09ce2090fc0",
-      "2-stock-1-64-arrayBlockingQueue-none-sole-fused.json": "504ef82f7dad3828b432a3ae434dcd05cda4155f356c705a8a3bce8c33b71cff",
-      "2-stock-3-64-arrayBlockingQueue-none-baseline.json": "14bf490d2b30e5df3690aa9250bae8af915d07d97f43cda743c3e03e7913d0bc",
-      "2-stock-3-64-arrayBlockingQueue-none-sole-fused.json": "a96d63b3fc1968ba99b4e98a48e1a36982e70e12f95f4f4d59d7ea6188ac0484",
-      "3-recycle-direct-baseline.json": "b4250640f61a9345471e2922ea12ca2b340fb4a1d6f78378cf9885e91730f22a",
-      "3-recycle-direct-sole-fused.json": "2e3e8b8e1b1a5c062cf19aa40ecfa3b761d6218ece21056523009b2a107e7793",
-      "3-recycle-text-baseline.json": "74f462a7816a8bb4c2cb7893d9aee0194ca63fda263f1da9305187a5332644d4",
-      "3-recycle-text-sole-fused.json": "ef4ee4abffc5a918ab53dc9c79ec776d06636b79577bae51d3691c48cfbb9e56",
-      "3-ring-9-64-baseline.json": "c306a09afeaa6c0d877a861249b64c88b39d0be221034c2ad404340be5d19407",
-      "3-ring-9-64-sole-fused.json": "62fdfe614a13040ec3d238e2818c157aeb82553e96c7833dd67f80e4d055ee69",
-      "3-stock-1-64-arrayBlockingQueue-none-baseline.json": "3ef5dc71a13a6c3bb0fdf500ca823495286005db3ee36b65583e6dd7fee8aa2c",
-      "3-stock-1-64-arrayBlockingQueue-none-sole-fused.json": "e708c82782f0657ef61ad6471dbad48ac127feff8d3635f520cdf9aec90e1d3c",
-      "3-stock-3-64-arrayBlockingQueue-none-baseline.json": "d8cb7bd59fbe143244e8c6b23f07a850889e3872d2ed757113891dbb00285eb1",
-      "3-stock-3-64-arrayBlockingQueue-none-sole-fused.json": "78a76c97bcee875421dfcdfb2b21d8119eb29567a540150822b3e1e5a6b9a969",
-      "summary.tsv": "390d200892cd9a68fb8dde7ab284d5582a615e36a1fbd68e98c548a536781754"
-    },
     "large-stock": {
       "1-large-stock-1048576-32-1-baseline.json": "507ee6e634e8e9c08a2ffedb5169680c884fa174808b7a5d20d1b9bff2458d89",
       "1-large-stock-1048576-32-64-baseline.json": "7f85f7782698eb330952f32fe1fe2c9b384231f6b9edc0fb426af9b78c2587b0",
@@ -706,5 +638,6 @@
       "4-checkout-policy-takeOrWait-manual-available-1-baseline.json": "33e37966887131be23927e426b6d89217a4362925ead06aba31c192791013b9c",
       "4-checkout-policy-takeOrWait-manual-available-3-baseline.json": "a79c3c2d73e141205ec176178ee1cbbd9cf414331daadd536257f88dce6541de"
     }
-  }
+  },
+  "release": "0.9.0"
 }

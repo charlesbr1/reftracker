@@ -1,4 +1,4 @@
-"""Run the published benchmark protocols in sequence without replacing earlier results."""
+"""Run the RefTracker benchmark protocols in sequence."""
 
 import argparse
 import csv
@@ -21,9 +21,6 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 THIS = Path(__file__).resolve()
 SOURCE = 'src/main/java/reftracker/RefTracker.java'
-PROTOTYPE = '52d97cd'
-PROTOTYPE_INPUTS = ('research/checkout-ids/measure.py', 'research/checkout-ids/CheckoutIds.java',
-                    'research/bench/mesurer.py', SOURCE)
 HEAP_PILOT_HEAPS = (32, 28, 24, 20, 19, 18, 17, 16)
 HEAP_PILOT_MODES = ('tracked', 'gc')
 HEAP_PILOT_TIMING = ('64', '256', '0')  # Warmup batches, measured batches, explicit GC interval.
@@ -72,16 +69,6 @@ STAGES = {
     'g1-heap-pilot': Stage('heap-pilot', (('data/g1-heap-pilot.csv', 'results-slow/full-gc/g1-heap-pilot.csv'),
                                          ('data/logs', 'results-slow/full-gc/g1-heap-pilot-logs')),
                           16, 16, .6),
-    'legacy-direct': directory('research/bench/mesurer.py', 'research/bench/mesures', 72, 72, 4.1,
-                               out_flag='--resultdir'),
-    'legacy-serialized': directory('research/bench/mesurer.py', 'research/bench/mesures-serie', 16, 16, .9,
-                                   options=('--serialise', '--rounds', '4', '--seed', '833402'),
-                                   out_flag='--resultdir'),
-    'legacy-id': directory('research/identifiant/mesurer-id.py', 'research/identifiant/mesures', 12, 12, .7),
-    'checkout-id-prototype': Stage('checkout-id-prototype',
-                                   (('summary.csv', 'research/checkout-ids/forks.csv'),
-                                    ('jmh-raw', 'research/checkout-ids/prototype-raw')),
-                                   40, 40, 1.7, record_jmh=True),
 }
 
 
@@ -128,10 +115,8 @@ def machine():
 
 
 def provenance(java):
-    inputs = {SOURCE, 'benchmarks/libraries.py', 'research/bench/controler.py',
-              'research/bench/bench/Partage.java', 'research/bench/serialise/Partage.java',
-              'research/bench/precedent/RefTracker.java', 'research/bench/mail/RefTracker.java',
-              'research/source/RefTracker.java', 'research/checkout-ids/CheckoutIds.java', 'research/identifiant/ParId.java'}
+    inputs = {SOURCE, 'benchmarks/libraries.py', 'research/bench/mesurer.py',
+              'research/source/RefTracker.java', 'research/checkout-ids/CheckoutIds.java'}
     inputs.update(stage.script for stage in STAGES.values() if stage.script.endswith('.py'))
     inputs.update(f'benchmarks/{name}.java' for name in
                   ('FullGc', 'GcWindows', 'HeapFootprint', 'RingFanout', 'SlowHandoff', 'SustainedGc', 'TextFanout'))
@@ -139,7 +124,6 @@ def provenance(java):
         'git_revision': command_output('git', 'rev-parse', 'HEAD'),
         'source_sha256': digest(ROOT / SOURCE),
         'input_sha256': {p: digest(ROOT / p) for p in sorted(inputs)},
-        'prototype_git_revision': command_output('git', 'rev-parse', PROTOTYPE),
         'java_version': command_output(java, '--version'),
         'machine': machine(),
     }
@@ -149,13 +133,7 @@ def stage_configuration(name, stage):
     config = {'script': stage.script, 'options': list(stage.options), 'output_flag': stage.out_flag,
               'record_raw_jmh': stage.record_jmh, 'planned_jvms': stage.jvms, 'expected_rows': stage.rows,
               'products': dict(stage.products)}
-    if name in ('legacy-direct', 'legacy-serialized'):
-        config['candidate_source'] = SOURCE
-        config['candidate_transform'] = 'strip-first-package-line'
-    elif name == 'checkout-id-prototype':
-        config['archived_revision'] = PROTOTYPE
-        config['archived_inputs'] = list(PROTOTYPE_INPUTS)
-    elif name == 'g1-heap-pilot':
+    if name == 'g1-heap-pilot':
         config['heap_mib'] = list(HEAP_PILOT_HEAPS)
         config['modes'] = list(HEAP_PILOT_MODES)
         config['jvm_options'] = list(HEAP_PILOT_JVM)
@@ -232,28 +210,12 @@ def run_heap_pilot(deps, directory):
                 csv_file.flush()
 
 
-def prepare_command(name, stage, attempt, deps):
+def prepare_command(stage, attempt, deps):
     if stage.script == 'heap-pilot':
         return [sys.executable, THIS, '--heap-pilot', deps, attempt / 'data']
 
     script = ROOT / stage.script
-    if stage.script == 'checkout-id-prototype':
-        revision = attempt / 'historical-source'
-        for rel in PROTOTYPE_INPUTS:
-            path = revision / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            data = subprocess.check_output(['git', 'show', f'{PROTOTYPE}:{rel}'], cwd=ROOT)
-            path.write_bytes(data)
-        script = revision / 'research/checkout-ids/measure.py'
-
     args = [*stage.options, '--deps', deps, stage.out_flag, attempt / ('summary.csv' if stage.record_jmh else 'data')]
-    if name.startswith('legacy-') and stage.out_flag == '--resultdir':
-        package, newline, body = (ROOT / SOURCE).read_bytes().partition(b'\n')
-        if package.rstrip(b'\r') != b'package reftracker;' or not newline:
-            raise ValueError('Expected the public RefTracker package declaration on the first line')
-        candidate = attempt / 'RefTracker.java'
-        candidate.write_bytes(body)
-        args.extend(('--source', candidate))
     if stage.record_jmh:
         return [sys.executable, THIS, '--capture-jmh', script, attempt / 'jmh-raw', *args]
     return [sys.executable, script, *args]
@@ -261,7 +223,7 @@ def prepare_command(name, stage, attempt, deps):
 
 def collect(name, stage, attempt):
     csv_names = {'full-gc': 'trials.csv', 'netty-pool-control': 'trials.csv', 'sustained': 'intervals.csv',
-                 'g1-heap-pilot': 'g1-heap-pilot.csv', 'legacy-direct': 'ordre.csv', 'legacy-serialized': 'ordre.csv'}
+                 'g1-heap-pilot': 'g1-heap-pilot.csv'}
     csv_path = attempt / ('summary.csv' if stage.record_jmh else 'data/' + csv_names.get(name, 'forks.csv'))
     with csv_path.open(newline='') as stream:
         reader = csv.DictReader(stream)
@@ -332,7 +294,7 @@ def run_stage(name, stage, out, manifest, deps, environment, runner_hash):
                  'runner_sha256': runner_hash}
         manifest['stages'][name] = state
         save_json(manifest_path, manifest)
-        command = prepare_command(name, stage, attempt, deps)
+        command = prepare_command(stage, attempt, deps)
         print(f'{name}: starting {stage.jvms} JVMs ({attempt.relative_to(out)}/run.log)', flush=True)
         with (attempt / 'run.log').open('w') as log:
             process = subprocess.run(command, cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT)
@@ -388,7 +350,7 @@ def main():
         observed = provenance(java)
         if manifest_path.is_file():
             manifest = json.loads(manifest_path.read_text())
-            for key in ('source_sha256', 'input_sha256', 'java_version', 'machine', 'prototype_git_revision'):
+            for key in ('source_sha256', 'input_sha256', 'java_version', 'machine'):
                 if manifest['provenance'][key] != observed[key]:
                     parser.error(f'Campaign input changed ({key}); choose a new --out')
         else:

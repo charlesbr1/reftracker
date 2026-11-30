@@ -10,6 +10,21 @@ RefTracker permet de gérer un **pool d’instances réutilisables** partagées 
 
 [Exécuter l’exemple](#compiler-et-vérifier) · [API](#api) · [Architecture animée](docs/architecture.fr.md) · [Choix du pool](#choisir-selon-lusage) · [Benchmarks sur Mac mini M4](docs/benchmarks-m4.fr.md) · [Vérification](docs/verification.md)
 
+## Performances sur Mac mini M4
+
+Le dernier retour sans identifiant atteint **521 millions de restitutions/s**, contre **233 millions** dans le même microbench à un seul détenteur. Dans le test de transfert à 64 octets, l’écart apparié médian est de **+22 % avec trois pipelines** et de **−29 % avec un seul**.
+
+| Un producteur, trois lecteurs fixes | RefTracker | Comparaisons mesurées |
+|---|---:|---|
+| 64 o par message | **5,97 M messages/s** | Disruptor seul 13,43 M/s · instances neuves + GC 11,98 M/s · Netty 6,67 M/s |
+| 64 Kio par message | **38,46 k messages/s · 1,35 o alloué/message** | Disruptor seul 38,54 k/s · instances neuves + GC 37,26 k/s et 65 577 o alloués/message |
+
+En transfert asynchrone à **1 Mio**, le lecteur travaille après le réemploi de sa case. RefTracker atteint **3 080 messages/s**, Netty **3 080** et les instances neuves **2 992**. L’allocation mesurée est de **23 o/message** avec RefTracker et de **1 048 639 o/message** avec les instances neuves.
+
+![Débit des pipelines à 64 octets et de la diffusion à neuf lecteurs fixes](docs/charts/m4-pool-core-pipelines-fr.svg)
+
+RefTracker sert quand plusieurs workers partagent une charge utile et terminent à des moments différents. Le worker lent garde son droit sur l’instance pendant que le producteur en réutilise d’autres. Dans l’exemple, le `try-with-resources` rend chaque droit même si un calcul échoue. [Tous les résultats M4](docs/benchmarks-m4.fr.md) · [Comparatifs du pool et des transports](docs/benchmarks-m4-pool.fr.md) · [Mémoire](docs/footprint.fr.md)
+
 ## Du pool à deux workers
 
 Le producteur préalloue 16 instances de `WorkItem` de 4 Kio chacune. Il remplit et partage 64 messages avec deux workers persistants. L’un lit le premier octet et l’autre calcule une somme de contrôle.
@@ -28,17 +43,17 @@ var readers = List.of(left, right);
 var header = start(() -> processBatch(left, messages, f -> Byte.toUnsignedInt(f.bytes[0])));
 var checksum = start(() -> processBatch(right, messages, f -> Arrays.hashCode(f.bytes)));
 
-long expectedChecksum = 0;
 for (int sequence = 0; sequence < messages; sequence++) {
     // Borrow a free instance and fill its payload before publication.
     try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(pool))) {
         WorkItem item = checkout.get();
         Arrays.fill(item.bytes, (byte) sequence);
-        expectedChecksum += Arrays.hashCode(item.bytes);
         // Give each worker a right. Closing the scope returns the producer's right.
-        if (share(item, readers) != readers.size()) throw new IllegalStateException("Incomplete delivery");
+        share(item, readers);
     }
 }
+
+System.out.printf("Header total %d, checksum total %d%n", header.get(), checksum.get());
 ```
 
 `share` réserve un droit par worker et rend les droits des envois refusés. Le `try` du producteur rend son propre droit à la sortie du bloc. Chaque worker utilise aussi un `try` pour rendre son droit même si le traitement lève une exception. Le dernier retour appelle `release()` et remet l’instance au pool. Pour les envois suivants, conserver les mêmes workers et les mêmes files. [Exemple complet exécutable](examples/WorkerHandoff.java)
@@ -179,55 +194,15 @@ Le relais et le partage directs ne créent aucun objet de suivi par tâche. Un `
 
 Si un worker traite encore l’instance A, l’instance B peut déjà revenir au pool dès que son dernier lecteur a terminé. Dans un anneau, un consommateur qui garde sa séquence en arrière peut finir par bloquer le producteur au prochain tour. S’il avance sa séquence tout en confiant le contenu d’une case à une tâche asynchrone, cette tâche a besoin d’une copie ou d’une garantie de durée de vie indépendante. L’anneau peut transporter une référence vers une instance dont RefTracker suit les droits. Le benchmark mesure précisément le coût de cette association. [Guide Disruptor](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Netty](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) · [Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html)
 
-## Quand la tâche lente survit à sa case dans l’anneau
+## Utiliser RefTracker avec un anneau
 
-Le producteur publie dans un anneau Disruptor de quatre cases. Chaque instance contient un tableau d’octets. Un relais transmet l’instance à un lecteur lent et continue de l’utiliser. La première lecture différée de chaque lot a lieu **après le réemploi de sa case dans l’anneau**. Chaque variante vérifie le numéro de séquence et la somme de contrôle de tous les octets. C’est le cas d’usage qui justifie de compter les droits entre threads.
+Disruptor publie les événements dans l’ordre et réutilise une case après le passage de ses consommateurs fixes. RefTracker suit chaque instance du pool séparément. Une tâche en aval peut garder la même instance après le réemploi de sa case. Le dernier détenteur la rend au pool même si des événements plus récents ont déjà fini. Un identifiant facultatif permet aussi à une tâche retardée de vérifier qu’elle retrouve le bon emprunt. Un pipeline peut utiliser Disruptor pour transporter les références et RefTracker pour gérer leur durée de vie. [Transfert animé](docs/architecture.fr.md) · [Benchmark du transfert asynchrone](docs/benchmarks-m4.fr.md)
 
-| Charge | Résultat mesuré |
-|---|---|
-| 64 octets, transmission asynchrone | Les instances neuves arrivent en tête dans les quatre rondes, avec **1,72 M messages/s** contre **0,66 M** pour RefTracker. |
-| 1 Mio, transmission asynchrone | **2 388 messages/s** avec RefTracker, **2 408** avec Netty et **2 321** avec des instances neuves. Le classement varie selon la ronde. |
-| 1 Mio, après restitution des 16 instances | RefTracker conserve **33,7 Mio** de tas pour réemploi. Avec des instances neuves, la JVM redescend à **1,7 Mio** après collecte. |
+## Partager un message texte entre deux traitements
 
-Mesures sur MacBook Air M2 (4 cœurs performance et 4 efficacité, 16 Gio), HotSpot 27.0.1.1, G1 avec un tas de 256 Mio. Cette campagne sur douze tailles précède l’ajout des id numériques. Les essais GC et mémoire précèdent aussi l’ajout du compteur de sondes sur 64 bits par cellule. [Les cinq variantes, l’allocation et la mémoire](docs/async-handoff.fr.md) · [Diffusion fixe avec synchronized, Netty, Jetty et Disruptor](docs/benchmarks.fr.md)
+Le producteur formate un message avec un symbole et un numéro de séquence. Un lecteur choisit la route. L’autre vérifie le contenu. Les deux lisent la même valeur. Avec un corps de **16 384 caractères**, RefTracker atteint **233 270 messages/s** et alloue **0,11 o/message**. Le builder qui publie une `String` immuable atteint **231 212 messages/s** et alloue **16 448 o/message**. Un builder réutilisé par case atteint **233 060 messages/s** avec deux lecteurs fixes.
 
-![Débits mesurés de 128 Kio à 1 Mio pour les cinq variantes](docs/charts/slow-large-fr.svg)
-
-<details>
-<summary>Débit des petites charges utiles (64 octets à 64 Kio)</summary>
-
-![Débit de 64 octets à 1 Kio](docs/charts/slow-small-fr.svg)
-
-![Débit de 4 à 64 Kio](docs/charts/slow-medium-fr.svg)
-
-</details>
-
-## Quand le coût du GC devient visible
-
-Avec des **tableaux de 512 Kio et un tas G1 de 64 Mio**, le p99 du temps de traitement d’un lot de 16 passe de **5,43 ms** avec des instances neuves à **3,85 ms** avec RefTracker. Le débit médian passe de **4 334 à 4 803 messages/s**. L’écart va dans le même sens dans les quatre rondes appariées. À 1 Kio, les instances neuves arrivent en tête en débit.
-
-Le producteur attend la fin de chaque lot. Ces mesures décrivent le traitement d’un lot lorsque les lecteurs régulent le débit. La latence d’une requête individuelle à débit d’arrivée imposé demanderait un essai distinct. Avec l’en-tête et des régions de 1 Mio, le tableau de 512 Kio franchit aussi le seuil des grands objets de G1. [Mesures JFR par tas et recouvrement avec les pauses](docs/async-handoff.fr.md#quand-g1-suspend-un-lot)
-
-### Quand un Full GC se produit
-
-Sur le **MacBook Air M2 (16 Gio, HotSpot 27.0.1.1)**, chaque JVM a transmis **32 768 messages de 512 Kio** après échauffement. Le producteur, le relais et le lecteur ont effectué le même travail dans les deux variantes. Le tableau donne le débit médian sur quatre JVM et le nombre de Full GC observés par JVM pendant la mesure.
-
-| Collecteur, tas et déclenchement | RefTracker (messages/s) | Instances neuves (messages/s) | Full GC du pool | Full GC du neuf |
-|---|---:|---:|---:|---:|
-| G1, 64 Mio, 16 appels | 4 664 | 4 530 | 16 | 16 |
-| G1, 64 Mio, automatique | 4 759 | 4 320 | 0 | 0 |
-| G1, 32 Mio, automatique | 4 587 | 4 267 | 0 | 0 |
-| Serial, 32 Mio, automatique | 4 774 | 4 158 | 0 | 409–508 |
-
-**Un Full GC imposé suspend aussi le pool.** Avec G1, un appel à `System.gc()` tous les 2 048 messages, une fois les droits rendus, a provoqué les 16 Full GC prévus dans chaque JVM. La pause médiane par Full GC était de **1,53 ms avec RefTracker** et **1,48 ms avec des instances neuves**. Les 16 tableaux du pool restent accessibles entre les lots. Avec les appels explicites, le pool a mené en débit dans trois des quatre essais appariés.
-
-**En mode automatique, le choix du collecteur compte.** Sous Serial GC à 32 Mio, sans appel explicite, les Full GC ont occupé **9,0 %** du temps écoulé avec les instances neuves (médiane des quatre JVM). Le pool a terminé avec **14,8 % de débit en plus** et aucune pause GC enregistrée pendant la mesure. Avec G1 au même plafond, les instances neuves ont également terminé sans Full GC. Ce résultat mesure le bénéfice du réemploi sur cette charge et dépend du collecteur. [Protocole et journaux JVM](benchmarks/results-slow/full-gc/) · [Mesures par essai](benchmarks/results-slow/full-gc/trials.csv)
-
-**Quelle part du gain vient du pool ?** Nous avons repris le test Serial GC avec le compteur de Netty et le même pool de 16 instances. Sur six rondes, le débit médian atteint **4 806 messages/s avec RefTracker, 4 823 avec Netty et 4 082 avec des instances neuves**. Chacun des deux pools arrive en tête trois fois. Aucun n’enregistre de pause GC pendant la mesure, tandis que les allocations neuves déclenchent de 509 à 511 Full GC par JVM. Le réemploi présente donc un intérêt sur cette charge. RefTracker permet en plus de vérifier un id d’emprunt, une fonctionnalité que cet essai de transmission directe ne sollicite pas. [Comparaison à trois et mesures brutes](benchmarks/results-slow/full-gc/README.md#same-pool-with-netty)
-
-## Un pool de StringBuilder pour deux lecteurs
-
-Pour des corps de 32 caractères, la concaténation Java atteint **17,47 M messages/s**, contre **4,86 M/s** pour les builders du pool. À 16 384 caractères, réutiliser un builder local et envoyer son `toString()` donne **185 890 messages/s**, contre **184 191** avec les builders du pool. Les deux chemins allouent respectivement **16 448** et **0,13 octet/message**. Réduire l’allocation peut avoir un intérêt même lorsque les débits sont proches. [Cinq variantes et essais de 60 secondes](docs/async-handoff.fr.md#partager-un-enregistrement-texte)
+![Débit des stratégies de diffusion de texte sur M4](docs/charts/m4-text-fr.svg)
 
 ## Compiler et vérifier
 
@@ -235,13 +210,13 @@ Java 21 ou ultérieur. La bibliothèque n’a aucune dépendance d’exécution.
 
 ```sh
 mvn package
-javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java examples/WorkerHandoff.java
+javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java src/main/java/reftracker/PoolCheckout.java examples/WorkerHandoff.java
 java -ea -cp build/example WorkerHandoff
 ```
 
 ### Transport SPSC facultatif à quatre cases
 
-Cet exemple utilise un producteur et un consommateur, le relais. Son tableau de quatre cases transporte des références avec les opérations acquire/release du JDK. Un lecteur asynchrone peut conserver une instance après la libération de la case par le relais. Le relais attend activement et rend les droits déjà acceptés si une erreur interrompt le traitement. [Exemple exécutable](examples/SpscWorkerHandoff.java) · [Architecture et capacité](docs/architecture.fr.md) · [Mémoire mesurée sur le M4](docs/footprint.fr.md)
+L’application alloue un anneau sur le tas Java pour le canal entre un producteur et un consommateur, le relais. Ses quatre cases transportent des références avec les opérations acquire/release du JDK. Quatre est la capacité choisie pour cet exemple. Un lecteur asynchrone peut conserver une instance après la libération de la case par le relais. Le relais attend activement et rend les droits déjà acceptés si une erreur interrompt le traitement. [Exemple exécutable](examples/SpscWorkerHandoff.java) · [Architecture et capacité](docs/architecture.fr.md) · [Mémoire mesurée sur le M4](docs/footprint.fr.md)
 
 Construire le JAR Maven, puis compiler et lancer l’exemple avec Java 21 ou plus récent.
 

@@ -118,6 +118,21 @@ A producer formats `sym=MSFT|seq=123|body=…`, varying the symbol and decimal s
 
 The mutable modes use exclusive construction, safe publication and read-only access by the workers. The next producer cannot reset a builder until the readers have finished. A receiver that requires a `String`, or retains text without participating in the ownership protocol, needs an immutable snapshot. RefTracker is useful when readers can hand work onward or finish independently of a fixed transport slot.
 
+## One minute under sustained load
+
+The earlier JMH sweep measures 1.2 s per JVM. This already captures 47–48 collections on large text records produced by `toString()`. The separate JFR measurements of 512 KiB frames last 6.77–7.76 s per JVM. To check sustained behavior, this experiment reuses the two pipelines, keeps their workers running and repeats 16-message batches as fast as the readers complete them. Each fork warms up for 8 s, then runs **60 s continuously**. Six 10 s intervals preserve the throughput history. Two fresh JVMs per strategy reverse the execution order between rounds A and B. Same M2, JDK and G1. Fixed heaps of 64 MiB for 512 KiB frames and 128 MiB for text records with 16,384-character ASCII bodies.
+
+| Measured path | Messages/s (A / B) | Allocation (MiB/s) | G1 pauses (A / B) | Time paused | Full GC |
+|---|---:|---:|---:|---:|---:|
+| Frames · RefTracker | 4,652 / 4,771 | <0.001 | 0 / 0 | 0.00 % | 0 |
+| Fresh frames | 4,503 / 4,437 | 2,235.103 | 14,262 / 13,948 | 3.65 % | 0 |
+| Text · RefTracker | 186,187 / 184,473 | 0.025 | 0 / 0 | 0.00 % | 0 |
+| Local builder → String | 182,821 / 185,520 | 2,888.909 | 2,330 / 2,364 | 0.77 % | 0 |
+
+Fresh frames allocate **130–132 GiB per minute** in a 64 MiB heap. G1 reports at most **14 MiB** occupied after the measured pauses. For text snapshots, the corresponding high is **1 MiB** in the 128 MiB heap, at log precision. The text path stays close to pooled throughput despite more than two thousand short pauses per minute. The collector reclaimed temporary objects at the rate this workload produced them.
+
+Throughput A and B counts completed messages in each minute. Allocation rate is the JVM-wide estimate from `ThreadMXBean`. Unified G1 logs give the count and duration of pauses ending inside the measured intervals, with millisecond timestamp resolution. The pause percentage covers the combined 120 s and excludes concurrent collector work. No collection is forced. The producer waits for each batch to finish, so arrival rate adapts to the pipeline. This measures sustained allocation pressure at the tested concurrency. It does not locate the maximum offered load G1 can handle. [All 48 intervals](../benchmarks/results-slow/sustained/intervals.csv) · [G1 logs](../benchmarks/results-slow/sustained) · [Timed loop](../benchmarks/SustainedGc.java)
+
 ## When memory affects the choice
 
 At **1 MiB**, with **16 tasks deliberately held** and all relay rights already returned, the JVM reported about **34 MiB** of occupied heap for RefTracker and Netty, and about **42 MiB** for either copy strategy. The four ring-owned source arrays explain the extra live payload in the copy modes. Once everything drained, the GC-only case fell to **1.7 MiB** of occupied heap, while RefTracker kept **33.7 MiB** for reuse. G1 chose 1 MiB regions here. A 1 MiB byte array plus its header occupies two regions, which explains why sixteen such arrays can account for roughly 32 MiB of heap occupancy. [G1 and humongous objects](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
@@ -136,6 +151,7 @@ python3 benchmarks/slow.py throughput --out build/slow-run
 python3 benchmarks/slow.py memory --out build/slow-memory
 python3 benchmarks/gc_windows.py --out build/gc-windows
 python3 benchmarks/text_fanout.py --out build/text-fanout.csv
+python3 benchmarks/sustained_gc.py --out build/sustained
 # A short run for the four largest frame sizes
 python3 benchmarks/slow.py throughput --sizes 131072 262144 524288 1048576 --rounds 1 --out build/large-smoke
 ```

@@ -2,7 +2,11 @@
 
 [English](README.md) · Français
 
-RefTracker permet à plusieurs workers Java de partager un objet de ton pool. Le producteur le remplit une fois. Chaque worker détient un *droit* d’utiliser cet emprunt. Le dernier retour remet l’objet au pool. Un worker peut passer son droit à un autre thread ou partager la trame avec d’autres lecteurs. Le protocole de comptage est **wait-free** sous l’hypothèse de primitives atomiques bornées. Le chemin direct permet **zéro allocation par tâche**.
+RefTracker partage une trame réutilisable entre workers Java. Le producteur la remplit une fois et le dernier lecteur la rend au pool.
+
+**Le protocole direct de RefTracker est conçu pour être *garbage-less* en régime établi, avec 0 verrou, 0 allocation par tâche et 0 copie du contenu.** Chaque lecteur reçoit la même instance. Pour une trame d’octets, tous lisent le même tableau. Un *droit* l’autorise à les utiliser jusqu’à ce qu’il le transmette ou le rende. Le compteur utilise des opérations atomiques `VarHandle` et reste *wait-free* si ces primitives sont bornées. [Vérification du bytecode et de l’allocation](docs/verification.md)
+
+Ces propriétés couvrent le transfert, le partage et la restitution d’un droit déjà détenu, après initialisation. Le pool et son callback ont leurs propres coûts. Les files `ArrayBlockingQueue` de l’exemple prennent un verrou. La prise facultative par id peut allouer une cellule de secours, et un `tryBorrow` réussi crée un handle.
 
 ## Du pool à deux workers
 
@@ -184,6 +188,8 @@ Avec un tas de **256 Mio**, les p99 se rapprochent (3,90 et 4,20 ms). À **1 Kio
 Un producteur formate un enregistrement texte. Un worker lit le symbole, l’autre calcule la somme de contrôle du texte entier. Avec un corps de **32 caractères ASCII**, la concaténation Java `+` atteint **17,47 M messages/s** et alloue **96 octets/message**. Le pool de builders avec RefTracker atteint **4,86 M/s** et alloue **5,74 octets/message** sur le chemin complet. Pour ce petit message, conserver la simplicité d’une `String` immuable donne aussi un meilleur débit.
 
 Avec un corps de **16 384 caractères**, le pool traite **184 191 messages/s** pour **0,13 octet alloué/message**. Un builder local réutilisé dont on envoie le `toString()` atteint **185 890 messages/s** pour **16 448 octets/message**. Les débits sont proches et le pool évite de créer une copie immuable par envoi. Dans cette topologie à deux lecteurs fixes, un builder par case, réutilisé après leur passage, atteint **187 026 messages/s**. Le droit RefTracker devient intéressant si un autre worker peut conserver le texte après la libération de la case. [Les cinq variantes, les trois tailles et les collectes](docs/async-handoff.fr.md#partager-un-enregistrement-texte)
+
+Deux essais supplémentaires de **60 s continues** par variante donnent **168 et 171 Gio alloués** par le chemin `toString()` dans un tas de 128 Mio. G1 y passe **0,79 % et 0,76 %** du temps en pause. Aucune pause G1 enregistrée pour les builders du pool pendant leurs deux minutes de mesure. [Boucles longues, débits et journaux G1](docs/async-handoff.fr.md#une-minute-de-charge-continue)
 
 ## Compiler et vérifier
 

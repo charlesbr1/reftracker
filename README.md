@@ -2,7 +2,11 @@
 
 English · [Français](README.fr.md)
 
-RefTracker lets Java workers share an object from your pool. The producer fills it once. Each worker holds a *right* to use that checkout, and the last return puts the object back in the pool. A worker can pass its right to another thread or share the frame with more readers. The counting protocol is **wait-free** assuming bounded atomic primitives. The direct path supports **zero allocations per task**.
+RefTracker shares a reusable frame across Java workers. The producer fills it once and the last reader returns it to the pool.
+
+**RefTracker’s direct ownership protocol is designed for garbage-less operation after warmup, with 0 locks, 0 allocations per task and 0 payload copies.** Every reader receives the same object. For a byte frame, they all read the same backing array. A *right* lets a reader use them until it transfers or returns that right. The counter uses `VarHandle` atomics and is wait-free assuming bounded atomic primitives. [Bytecode and allocation checks](docs/verification.md)
+
+These properties cover passing, sharing and returning an already-owned right after initialization. The pool and its callback have their own costs. The example’s `ArrayBlockingQueue` instances acquire a lock. Optional checked acquisition by id can allocate a spare cell, and a successful `tryBorrow` creates a handle.
 
 ## From the pool to two workers
 
@@ -184,6 +188,8 @@ With a **256 MiB** heap the p99s move closer (3.90 and 4.20 ms). At **1 KiB** on
 A producer formats a text record. One worker reads the symbol, the other checksums the whole text. With a **32-character ASCII body**, Java `+` concatenation reaches **17.47 M messages/s** and allocates **96 bytes/message**. The RefTracker builder pool reaches **4.86 M/s** and allocates **5.74 bytes/message** across the complete path. For this short record, an immutable `String` is simpler to hand off and gives higher throughput.
 
 With a **16,384-character body**, the pool handles **184,191 messages/s** at **0.13 allocated bytes/message**. Reusing a producer-local builder and sending its `toString()` yields **185,890 messages/s** at **16,448 bytes/message**. Throughput is close and the pool avoids creating an immutable copy for every send. With two fixed readers, a builder in each slot reused after both readers finish reaches **187,026 messages/s**. A RefTracker right becomes useful when another worker can keep the text after the slot is released. [Five implementations, three sizes and GC counts](docs/async-handoff.md#sharing-a-formatted-text-record)
+
+Two further **60 s continuous runs** per strategy measured **168 and 171 GiB allocated** by the `toString()` path in a 128 MiB heap. G1 pauses took **0.79% and 0.76%** of elapsed time. No G1 pauses were logged for pooled builders during their two measured minutes. [Sustained loops, throughput and G1 logs](docs/async-handoff.md#one-minute-under-sustained-load)
 
 ## Build and verify
 

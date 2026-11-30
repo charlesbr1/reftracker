@@ -147,11 +147,18 @@ public final class WorkerHandoff {
         if (readHeaderIfLive(numeric, 0L) != -1) throw new AssertionError("Idle frame accepted");
 
         Frame held = stock.remove();
+        byte[] payload = held.bytes;
         if (share(held, destinations) != 2) throw new AssertionError("Share failed");
-        processOne(left, f -> f.bytes[0]);
+        processOne(left, f -> {
+            if (f != held || f.bytes != payload) throw new AssertionError("First reader received a copy");
+            return f.bytes[0];
+        });
         if (!stock.isEmpty()) throw new AssertionError("Recycled before second reader");
         try {
-            processOne(right, f -> { throw new IllegalStateException("Reader failed"); });
+            processOne(right, f -> {
+                if (f != held || f.bytes != payload) throw new AssertionError("Second reader received a copy");
+                throw new IllegalStateException("Reader failed");
+            });
             throw new AssertionError("Missing reader failure");
         } catch (IllegalStateException expected) {
             if (!"Reader failed".equals(expected.getMessage()) || stock.size() != 1)

@@ -179,6 +179,37 @@ def allocation_tables(lang):
     return "\n".join(g), "\n".join(t)
 
 
+def sustained_table(lang):
+    with (RESULTS/"sustained/intervals.csv").open() as file:
+        intervals = list(csv.DictReader(file))
+    fr = lang == "fr"
+    table = ["| Chemin mesuré | Messages/s (A / B) | Allocation (Mio/s) | Pauses G1 (A / B) | Temps en pause | Full GC |" if fr else
+             "| Measured path | Messages/s (A / B) | Allocation (MiB/s) | G1 pauses (A / B) | Time paused | Full GC |",
+             "|---|---:|---:|---:|---:|---:|"]
+    modes = (("tracked", "Trames · RefTracker" if fr else "Frames · RefTracker"),
+             ("gc", "Trames neuves" if fr else "Fresh frames"),
+             ("pooledBuilder", "Texte · RefTracker" if fr else "Text · RefTracker"),
+             ("scratchString", "Builder local → String" if fr else "Local builder → String"))
+    assert len(intervals) == 48
+    for mode, name in modes:
+        rates, pauses = [], []
+        rows = [r for r in intervals if r["mode"] == mode]
+        for rnd in (1, 2):
+            trial = [r for r in rows if int(r["round"]) == rnd]
+            assert [int(r["interval"]) for r in trial] == list(range(1, 7))
+            seconds = sum(int(r["elapsed_ns"]) for r in trial) / 1e9
+            rates.append(fmt(sum(int(r["messages"]) for r in trial) / seconds, lang, 0))
+            pauses.append(fmt(sum(int(r["pauses"]) for r in trial), lang, 0))
+        seconds = sum(int(r["elapsed_ns"]) for r in rows) / 1e9
+        mib = sum(int(r["allocated_bytes"]) for r in rows) / (2**20 * seconds)
+        percent = sum(float(r["pause_ms"]) for r in rows) / (10 * seconds)
+        full = sum(int(r["full_pauses"]) for r in rows)
+        allocation = "<" + fmt(.001, lang, 3) if 0 < mib < .001 else fmt(mib, lang, 3)
+        table.append("| " + " | ".join((name, " / ".join(rates), allocation, " / ".join(pauses),
+                                         fmt(percent, lang, 2) + " %", str(full))) + " |")
+    return "\n".join(table)
+
+
 def main():
     points=observations()
     for lang in ("en","fr"):
@@ -188,6 +219,7 @@ def main():
         doc=(ROOT/f"benchmarks/async.{lang}.in").read_text().replace("{{SPEED}}",speed).replace("{{ALLOC}}",alloc)
         windows, text = allocation_tables(lang)
         doc = doc.replace("{{GC_WINDOWS}}", windows).replace("{{TEXT_FANOUT}}", text)
+        doc = doc.replace("{{SUSTAINED}}", sustained_table(lang))
         (ROOT/("docs/async-handoff.md" if lang=="en" else "docs/async-handoff.fr.md")).write_text(doc)
 
 

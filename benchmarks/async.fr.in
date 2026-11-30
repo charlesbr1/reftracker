@@ -67,6 +67,16 @@ Un producteur assemble `sym=MSFT|seq=123|body=…` en faisant varier le symbole 
 
 Pour les variantes mutables, seul le producteur écrit avant la publication via le canal synchronisé. Les deux workers se limitent ensuite à la lecture. Le producteur suivant attend leur dernière lecture avant d’effacer le builder. Si le destinataire exige une `String` ou conserve le texte sans détenir de droit, il faut une copie immuable. RefTracker présente un intérêt lorsque les lecteurs peuvent déléguer leur travail ou terminer indépendamment de la case de transport.
 
+## Une minute de charge continue
+
+Le balayage JMH précédent mesure 1,2 s par JVM. Cela suffit déjà pour observer 47 à 48 collectes sur les grands messages texte produits par `toString()`. L’essai JFR des trames de 512 Kio mesure entre 6,77 et 7,76 s par JVM. Pour examiner la tenue dans le temps, cet essai supplémentaire reprend les deux pipelines, conserve leurs workers et répète les lots de 16 aussi vite que leurs lecteurs les terminent. Chaque JVM s’échauffe 8 s puis tourne **60 s sans interruption**. Six relevés de 10 s donnent l’évolution du débit. Deux JVM par variante, dans un ordre inversé entre les rondes A et B. Même M2, même JDK et même G1. Le tas reste fixé à 64 Mio pour les trames de 512 Kio et à 128 Mio pour les corps texte de 16 384 caractères ASCII.
+
+{{SUSTAINED}}
+
+Les trames neuves allouent **130 à 132 Gio par minute** dans un tas de 64 Mio. Après les pauses mesurées, G1 indique au plus **14 Mio** occupés. Pour les snapshots texte, il indique au plus **1 Mio** dans le tas de 128 Mio, à la précision du journal. Le chemin texte conserve un débit proche de celui du pool malgré plus de deux mille pauses courtes par minute. Ces observations montrent que les objets temporaires sont récupérés au rythme de cette charge.
+
+Les débits A et B comptent les messages entièrement traités pendant chaque minute. Le débit d’allocation est une estimation pour l’ensemble de la JVM (`ThreadMXBean`). Le journal unifié de G1 donne le nombre et la durée des pauses terminées pendant les intervalles mesurés, avec une horloge à la milliseconde. Le pourcentage de pause utilise les 120 s cumulées. Il exclut le travail concurrent du GC. Aucune collecte n’est forcée. La soumission attend la fin de chaque lot, donc le débit d’arrivée s’adapte au pipeline. L’essai mesure la pression d’allocation soutenue à cette concurrence, sans déterminer le débit d’arrivée maximal que G1 pourrait supporter. [48 intervalles de mesure](../benchmarks/results-slow/sustained/intervals.csv) · [Journaux G1](../benchmarks/results-slow/sustained) · [Boucle mesurée](../benchmarks/SustainedGc.java)
+
 ## Quand la mémoire change le choix
 
 À **1 Mio**, avec **16 tâches retenues** et tous les droits du relais déjà rendus, la JVM indique environ **34 Mio** de tas occupé pour RefTracker et Netty, et **42 Mio** pour les deux stratégies de copie. Les quatre tableaux sources de l’anneau expliquent la charge utile vivante supplémentaire de la copie. Après vidage complet, le témoin GC revient à **1,7 Mio** de tas occupé, tandis que RefTracker garde **33,7 Mio** pour réemploi. G1 utilise ici des régions de 1 Mio. Un tableau de 1 Mio avec son en-tête occupe deux régions, ce qui explique que seize tableaux puissent représenter environ 32 Mio dans la comptabilité du tas. [G1 et les grands objets](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
@@ -85,6 +95,7 @@ python3 benchmarks/slow.py throughput --out build/slow-run
 python3 benchmarks/slow.py memory --out build/slow-memory
 python3 benchmarks/gc_windows.py --out build/gc-windows
 python3 benchmarks/text_fanout.py --out build/text-fanout.csv
+python3 benchmarks/sustained_gc.py --out build/sustained
 # Short run for the four largest sizes
 python3 benchmarks/slow.py throughput --sizes 131072 262144 524288 1048576 --rounds 1 --out build/large-smoke
 ```

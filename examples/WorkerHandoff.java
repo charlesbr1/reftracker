@@ -59,6 +59,13 @@ public final class WorkerHandoff {
         }
     }
 
+    static long processBatch(ArrayBlockingQueue<WorkItem> inbox, int messages, ToIntFunction<WorkItem> work)
+            throws InterruptedException {
+        long total = 0;
+        for (int i = 0; i < messages; i++) total += processOne(inbox, work);
+        return total;
+    }
+
     static <T> FutureTask<T> start(Callable<T> operation) {
         var task = new FutureTask<>(operation);
         Thread.ofPlatform().daemon().start(task);
@@ -66,38 +73,36 @@ public final class WorkerHandoff {
     }
 
     static void shareFromPool() throws Exception {
-        // Create the pool and preallocate one reusable instance.
-        var pool = new ArrayBlockingQueue<WorkItem>(1);
-        pool.add(new WorkItem(pool));
+        int capacity = 16;
+        int messages = 64;
+        // Preallocate the stock once. Each WorkItem holds its own reusable payload.
+        var pool = new ArrayBlockingQueue<WorkItem>(capacity);
+        for (int i = 0; i < capacity; i++) pool.add(new WorkItem(pool));
 
-        // Give each worker a queue that carries references to the instances.
-        var left = new ArrayBlockingQueue<WorkItem>(1);
-        var right = new ArrayBlockingQueue<WorkItem>(1);
+        // Start two persistent workers, with one queue of references each.
+        var left = new ArrayBlockingQueue<WorkItem>(capacity);
+        var right = new ArrayBlockingQueue<WorkItem>(capacity);
         var readers = List.of(left, right);
+        var header = start(() -> processBatch(left, messages, f -> Byte.toUnsignedInt(f.bytes[0])));
+        var checksum = start(() -> processBatch(right, messages, f -> Arrays.hashCode(f.bytes)));
 
-        var header = start(() -> processOne(left, f -> Byte.toUnsignedInt(f.bytes[0])));
-        var checksum = start(() -> processOne(right, f -> Arrays.hashCode(f.bytes)));
-
-        WorkItem item;
-        int sent;
-        // Borrow an instance and fill its payload before workers can read it.
-        try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(pool))) {
-            item = checkout.get();
-            Arrays.fill(item.bytes, (byte) 42);
-            // Give each worker its own right. The try block returns the producer's right.
-            sent = share(item, readers);
+        long expectedChecksum = 0;
+        for (int sequence = 0; sequence < messages; sequence++) {
+            // Borrow a free instance and fill its payload before publication.
+            try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(pool))) {
+                WorkItem item = checkout.get();
+                Arrays.fill(item.bytes, (byte) sequence);
+                expectedChecksum += Arrays.hashCode(item.bytes);
+                // Give each worker a right. Closing the scope returns the producer's right.
+                if (share(item, readers) != readers.size()) throw new IllegalStateException("Incomplete delivery");
+            }
         }
 
-        if (sent != 2 || header.get(5, TimeUnit.SECONDS) != 42)
+        long expectedHeader = (long) messages * (messages - 1) / 2;
+        if (header.get(5, TimeUnit.SECONDS) != expectedHeader)
             throw new AssertionError("Header delivery failed");
-        int hash = checksum.get(5, TimeUnit.SECONDS);
-        WorkItem recycled = pool.remove();
-        try {
-            if (recycled != item || hash != Arrays.hashCode(recycled.bytes))
-                throw new AssertionError("Incorrect payload or final return");
-        } finally {
-            recycled.releaseReference();
-        }
+        if (checksum.get(5, TimeUnit.SECONDS) != expectedChecksum || pool.size() != capacity)
+            throw new AssertionError("Incorrect payload or final return");
     }
 
     static boolean reportChecksum(WorkItem item, String captureId, IntConsumer report) {

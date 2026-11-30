@@ -716,6 +716,9 @@ def render_chart(section, lang, directory):
     file = directory / f'm4-{section.slug}-{lang}.svg'
     fig.savefig(file, metadata={'Title': title, 'Description': f'{caption}. {foot}', 'Date': None})
     plt.close(fig)
+    # Matplotlib leaves spaces at the end of multiline SVG path-data lines.
+    svg = file.read_text(encoding='utf-8')
+    file.write_text('\n'.join(line.rstrip(' \t') for line in svg.split('\n')), encoding='utf-8')
     return file.name
 
 

@@ -2,39 +2,7 @@
 
 [English](benchmarks-m4-pool.md) · Français · [Campagne M4 complète](benchmarks-m4.fr.md)
 
-Ces comparaisons ciblées utilisent 190 JVM indépendantes, JMH 1.37 et HotSpot 27.0.1.1+4-22. Chaque scénario est trié sur sa médiane de débit non arrondie. L’écart apparié se calcule dans chaque ronde, par rapport au témoin de chaque expérience. L’étendue donne le plus petit et le plus grand écart apparié. Trois pipelines indépendants utilisent neuf threads applicatifs actifs et trois stocks séparés. Le classement peut varier entre rondes lorsque les résultats sont proches.
-
-## Restitution d’un droit
-
-Un thread JMH rend plusieurs fois le seul droit. Dans le cas avec texte, il définit un identifiant avant chaque retour. Le débit correspond à la boucle de mesure sur une instance déjà allouée.
-
-![Restitution d’un droit](charts/m4-pool-core-cycles-fr.svg)
-
-| Scénario | Rang | Mode | Restitutions/s | Étendue observée | Octets alloués/opération | Écart apparié % | Étendue appariée % |
-|---|---|---|---|---|---|---|---|
-| Sans identifiant | 1 | **RefTracker 0.9** | **521 218 118** | **519 044 169 – 521 973 157** | **<0,001** | **+123,7** | **+123,3 – +124,1** |
-| Sans identifiant | 2 | Témoin avec CAS | 232 931 118 | 232 481 379 – 232 981 474 | <0,001 | 0,0 | 0,0 – 0,0 |
-| Avec identifiant texte | 1 | **RefTracker 0.9** | **246 865 579** | **239 841 371 – 248 635 774** | **<0,001** | **+6,6** | **+5,7 – +9,1** |
-| Avec identifiant texte | 2 | Témoin avec CAS | 227 987 745 | 226 938 906 – 231 572 571 | <0,001 | 0,0 | 0,0 – 0,0 |
-
-[Données JMH brutes](../benchmarks/results-m4/supplements/core)
-
-## Restitution avec des workers concurrents
-
-Chaque pipeline asynchrone utilise ArrayBlockingQueue comme stock et partage des instances de 64 o sans identifiant. La diffusion fixe regroupe un producteur et neuf lecteurs. Chaque ligne mesure les messages terminés.
-
-![Restitution avec des workers concurrents](charts/m4-pool-core-pipelines-fr.svg)
-
-| Scénario | Rang | Mode | Messages/s | Étendue observée | Octets alloués/opération | Écart apparié % | Étendue appariée % |
-|---|---|---|---|---|---|---|---|
-| 64 o · 1 pipeline | 1 | Témoin avec CAS | 1 784 889 | 1 745 391 – 1 799 645 | 0,076 | 0,0 | 0,0 – 0,0 |
-| 64 o · 1 pipeline | 2 | **RefTracker 0.9** | **1 282 591** | **1 206 101 – 1 389 306** | **0,417** | **-28,7** | **-32,4 – -20,4** |
-| 64 o · 3 pipelines | 1 | **RefTracker 0.9** | **1 729 175** | **1 547 696 – 1 842 756** | **1,156** | **+21,6** | **+14,7 – +31,7** |
-| 64 o · 3 pipelines | 2 | Témoin avec CAS | 1 399 215 | 1 349 667 – 1 421 931 | 0,982 | 0,0 | 0,0 – 0,0 |
-| 64 o · neuf lecteurs | 1 | Témoin avec CAS | 2 245 999 | 2 023 192 – 2 264 363 | 0,024 | 0,0 | 0,0 – 0,0 |
-| 64 o · neuf lecteurs | 2 | **RefTracker 0.9** | **2 195 144** | **2 164 381 – 2 202 443** | **0,023** | **-2,3** | **-2,7 – +7,0** |
-
-[Données JMH brutes](../benchmarks/results-m4/supplements/core)
+Ces comparaisons ciblées utilisent 160 JVM indépendantes, JMH 1.37 et HotSpot 27.0.1.1+4-22. Chaque scénario est trié sur sa médiane de débit non arrondie. L’écart apparié se calcule dans chaque ronde, par rapport au témoin de chaque expérience. L’étendue donne le plus petit et le plus grand écart apparié. Trois pipelines indépendants utilisent neuf threads applicatifs actifs et trois stocks séparés. Le classement peut varier entre rondes lorsque les résultats sont proches.
 
 ## Jusqu’à un million d’instances
 

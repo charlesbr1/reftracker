@@ -9,9 +9,8 @@ Les variantes sont classées par médiane dans chaque scénario. RefTracker appa
 | Machine | Mac mini (Mac16,10) · Apple M4 · arm64 · 10 cœurs · 4 P + 6 E · 16 Gio de RAM |
 | Système | macOS 27.0.1 |
 | JVM | java 27.0.1.1 2026-11-17 · Java(TM) SE Runtime Environment (build 27.0.1.1+4-22) · Java HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing) |
-| Révision au départ de la campagne | `f4f68ceb97d05daf86ae6c632f372ba1276e6566` |
+| RefTracker | 0.9.0 |
 | SHA-256 de RefTracker.java | `44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709` |
-| Début et fin de la campagne (UTC) | `2026-11-30T03:31:02+00:00` · `2026-11-30T04:04:14+00:00` |
 | Exécutions JVM mesurées | 664 |
 | Manifeste | [manifest.json](../benchmarks/results-m4/manifest.json) |
 

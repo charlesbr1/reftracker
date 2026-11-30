@@ -20,4 +20,5 @@ done
 "$j" -ea --add-modules jdk.jdi -cp "$classes" reftracker.GateSuspendu "$src"
 "$j" -ea --add-modules jdk.jdi -cp "$classes" reftracker.RearmementSuspendu "$src"
 "$j" -Xint -XX:-UseTLAB -XX:+UseSerialGC -Xms24m -Xmx24m -ea -cp "$classes" reftracker.StandbyOome
-"$j" -ea -XX:-DoEscapeAnalysis -cp "$classes" reftracker.AllocDirect
+# Warm the optimizing compiler synchronously before the allocation sample.
+"$j" -ea -Xbatch -XX:-TieredCompilation -XX:CompileThreshold=1000 -XX:-DoEscapeAnalysis -cp "$classes" reftracker.AllocDirect

@@ -10,6 +10,21 @@ RefTracker helps you manage a **pool of reusable object instances** shared acros
 
 [Run the example](#build-and-verify) · [API](#api) · [Animated architecture](docs/architecture.md) · [Choosing a pool](#when-to-use-it) · [Mac mini M4 benchmarks](docs/benchmarks-m4.md) · [Verification](docs/verification.md)
 
+## Performance on the Mac mini M4
+
+The last return on an unkeyed checkout reached **521 million returns/s**, up from **233 million** in the same single-holder microbenchmark. In the 64 B handoff test, the paired median changed by **+22% with three pipelines** and **−29% with one pipeline**.
+
+| One publisher, three fixed readers | RefTracker | Measured comparisons |
+|---|---:|---|
+| 64 B per message | **5.97 M messages/s** | Disruptor alone 13.43 M/s · fresh instances + GC 11.98 M/s · Netty 6.67 M/s |
+| 64 KiB per message | **38.46k messages/s · 1.35 B allocated/message** | Disruptor alone 38.54k/s · fresh instances + GC 37.26k/s and 65,577 B allocated/message |
+
+With a **1 MiB** asynchronous transfer, the reader works after its ring slot has been reused. RefTracker completes **3,080 messages/s**, Netty completes **3,080**, and fresh instances complete **2,992**. Measured allocation is **23 B/message** with RefTracker and **1,048,639 B/message** with fresh instances.
+
+![Throughput for the 64 B pipelines and nine fixed readers](docs/charts/m4-pool-core-pipelines-en.svg)
+
+Choose RefTracker when workers share a payload and return it at different times. A slow worker keeps its right to the same instance while the producer reuses other instances. The code sample below uses `try-with-resources` so each worker returns its right even when a calculation fails. [All M4 results](docs/benchmarks-m4.md) · [Pool and transport comparisons](docs/benchmarks-m4-pool.md) · [Memory](docs/footprint.md)
+
 ## From the pool to two workers
 
 The producer preallocates 16 `WorkItem` instances with 4 KiB each. It fills and shares 64 messages with two persistent workers. One reads the first byte and the other computes a checksum.
@@ -181,53 +196,13 @@ For example, if a worker is still processing instance A, instance B can return t
 
 ## When the slow task outlives its ring slot
 
-A producer publishes into a four-slot Disruptor ring. Each pooled instance holds a byte array. A relay forwards the instance to a slow reader and continues using it. The first delayed read in every batch takes place **after its ring slot has been reused**. Every strategy verifies the sequence and checksums every byte. This tests the reason to count rights across threads.
+The producer can advance a ring after the relay has finished with a slot. A downstream reader still holds its right on the original instance, so it can complete later and read the same bytes. The reference ring and the free-instance stock can be sized separately. [Animated handoff](docs/architecture.md) · [Asynchronous transfer benchmark](docs/benchmarks-m4.md)
 
-| Payload and workload | Measured result |
-|---|---|
-| 64 B, asynchronous handoff | Fresh instances led in all four rounds, **1.72 M messages/s** versus **0.66 M** with RefTracker. |
-| 1 MiB, asynchronous handoff | **2,388 messages/s** with RefTracker, **2,408** with Netty and **2,321** with fresh instances. The paired rankings changed across rounds. |
-| 1 MiB, all 16 instances returned | RefTracker kept **33.7 MiB** of heap ready for reuse. The JVM allocating new instances fell to **1.7 MiB** after collection. |
+## Sharing formatted text between readers
 
-Measured on a MacBook Air M2 (4 performance + 4 efficiency cores, 16 GiB), HotSpot 27.0.1.1, G1 with a 256 MiB heap. This twelve-size sweep predates numeric ids. The GC and memory measurements also predate the additional 64-bit probe-ticket field per counter cell. [All five strategies, allocation and memory](docs/async-handoff.md) · [Fixed fan-out with synchronized, Netty, Jetty and Disruptor](docs/benchmarks.md)
+The producer formats a message with a symbol and sequence number. One reader chooses its route. The other checks its contents. Both read the same value. With a **16,384-character** body, RefTracker delivers **233,270 messages/s** with **0.11 B allocated/message**. A scratch builder publishing an immutable `String` delivers **231,212 messages/s** with **16,448 B allocated/message**. A reusable builder per ring slot delivers **233,060 messages/s** with two fixed readers.
 
-![Throughput for 128 KiB to 1 MiB payloads, with measured rates for all five strategies](docs/charts/slow-large-en.svg)
-
-<details>
-<summary>Throughput for smaller payloads (64 B to 64 KiB)</summary>
-
-![Throughput from 64 B to 1 KiB](docs/charts/slow-small-en.svg)
-
-![Throughput from 4 to 64 KiB](docs/charts/slow-medium-en.svg)
-
-</details>
-
-## When GC costs show up
-
-With **512 KiB payloads and a 64 MiB G1 heap**, the p99 for completing a batch of 16 fell from **5.43 ms** with fresh instances to **3.85 ms** with RefTracker. Median throughput rose from **4,334 to 4,803 messages/s**. The direction held in all four paired rounds. At 1 KiB the fresh instances led in throughput.
-
-The producer waits for each batch to finish. These measurements describe batch completion under backpressure. Individual request latency under independently paced arrivals needs a separate test. The 512 KiB array plus its header also crosses G1’s large-object threshold with the measured 1 MiB regions. [JFR timings, heap sizes and pause overlap](docs/async-handoff.md#when-g1-pauses-a-batch)
-
-### When a Full GC occurs
-
-On the **MacBook Air M2 (16 GiB, HotSpot 27.0.1.1)**, each JVM passed **32,768 messages of 512 KiB** after warmup. The producer, relay and reader did the same work in both strategies. Throughput is the median across four JVMs. Full GC counts are per JVM during measurement.
-
-| Collector, heap and trigger | RefTracker (messages/s) | Fresh (messages/s) | Pool Full GCs | Fresh Full GCs |
-|---|---:|---:|---:|---:|
-| G1, 64 MiB, 16 calls | 4,664 | 4,530 | 16 | 16 |
-| G1, 64 MiB, automatic | 4,759 | 4,320 | 0 | 0 |
-| G1, 32 MiB, automatic | 4,587 | 4,267 | 0 | 0 |
-| Serial, 32 MiB, automatic | 4,774 | 4,158 | 0 | 409–508 |
-
-**A requested Full GC pauses the pool too.** With G1, calling `System.gc()` every 2,048 messages after all rights had been returned produced all 16 Full GCs in each JVM. The median individual Full GC pause was **1.53 ms with RefTracker** and **1.48 ms with fresh instances**. All 16 pooled arrays remain reachable between batches. The pool led in throughput in three of the four paired runs with explicit GC.
-
-**With automatic collection, the choice of collector mattered.** With Serial GC and a 32 MiB heap, allocation-driven Full GCs took **9.0%** of elapsed time with fresh instances (median across four JVMs). The pool sustained **14.8% higher throughput** and logged zero GC pauses during measurement. G1 under the same heap limit also completed with zero Full GCs on fresh instances. The measured gain depends on both the workload and the collector. [Method and JVM logs](benchmarks/results-slow/full-gc/) · [Per-trial measurements](benchmarks/results-slow/full-gc/trials.csv)
-
-**How much of the gain comes from pooling?** We repeated the Serial GC test with Netty’s reference counter and the same 16-entry pool. Across six rounds, median throughput was **4,806 messages/s with RefTracker, 4,823 with Netty and 4,082 with fresh instances**. Each pool led the other in three rounds. Both logged zero GC pauses during measurement, while fresh allocations triggered 509–511 Full GCs per JVM. This workload supports choosing reuse for GC pressure. RefTracker’s additional capability is checked acquisition by checkout id, which the timed handoff does not exercise. [Three-way comparison and raw results](benchmarks/results-slow/full-gc/README.md#same-pool-with-netty)
-
-## A StringBuilder pool for two readers
-
-For 32-character bodies, Java string concatenation reached **17.47 M messages/s** versus **4.86 M/s** with pooled builders. For 16,384-character bodies, reusing a producer-local builder and sending its `toString()` sustained **185,890 messages/s** versus **184,191** with pooled builders. The two paths allocated **16,448** and **0.13 bytes/message** respectively. Reducing allocation can matter even when throughput is similar. [Five strategies and the 60-second runs](docs/async-handoff.md#sharing-a-formatted-text-record)
+![M4 throughput for the text sharing strategies](docs/charts/m4-text-en.svg)
 
 ## Build and verify
 

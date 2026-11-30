@@ -19,9 +19,11 @@ cmp "$classes/reference/$file" "$classes/current/$file"
 "$JAVA_HOME/bin/javadoc" -quiet -Werror -Xdoclint:all -d "$classes/doc" "$src" "$checkout" \
     src/main/java/reftracker/package-info.java
 "$JAVA_HOME/bin/javac" --release 21 -Xlint:all -Werror -d "$classes" "$src" "$checkout" \
-    examples/WorkerHandoff.java examples/SpscWorkerHandoff.java examples/PoolExhaustion.java
+    examples/WorkerHandoff.java examples/SpscWorkerHandoff.java examples/PoolExhaustion.java \
+    research/validation/WorkerHandoffChecks.java
 python3 scripts/check-readme.py
 "$JAVA_HOME/bin/java" -ea -cp "$classes" WorkerHandoff
+"$JAVA_HOME/bin/java" -ea -cp "$classes" WorkerHandoffChecks
 "$JAVA_HOME/bin/java" -ea -cp "$classes" SpscWorkerHandoff
 "$JAVA_HOME/bin/java" -ea -cp "$classes" PoolExhaustion
 sh research/validation/verifier.sh

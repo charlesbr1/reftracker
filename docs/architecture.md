@@ -29,7 +29,9 @@ The ring has one producer and one consumer (SPSC). The relay is the consumer. A 
 | Producer-to-relay ring | References to published instances the relay has yet to finish with | 4 |
 | Instance | Its payload and RefTracker bookkeeping | One preallocated payload per instance |
 
-`DEPTH` sets the ring capacity. The array implementation uses a power of two and a bit mask to map each sequence number to a slot. When the ring is full, the producer waits or the transport rejects the publication. The pool needs one instance per concurrent checkout, including any the slow reader still uses. Two rights on A still use one instance. Pool capacity and the number of readers are independent of `DEPTH`. The walkthrough uses two slots and two instances so the slot reuse is visible. [Memory measurements](footprint.md)
+The application creates one `Inbox` for this producer-to-relay link. The inbox allocates its `Object[]` once on the Java heap. Downstream workers reuse the same pooled instances through their own input channels. The main `WorkerHandoff` example uses queues for these channels. It creates no SPSC ring.
+
+The SPSC example uses four slots so multiple publications can be pending in a small array. `DEPTH` is a power of two so a bit mask maps each sequence number to a slot. When the ring fills, publication waits or returns a refusal. An application can choose a depth based on how many publications should be able to wait for the relay during a burst. The pool needs one instance per concurrent checkout, including any the slow reader still uses. Two rights on A still use one instance. The walkthrough uses two slots and two instances so slot reuse stays visible. [Memory measurements](footprint.md)
 
 ## Handoff, slot reuse and recycling order
 

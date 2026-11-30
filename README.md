@@ -43,17 +43,17 @@ var readers = List.of(left, right);
 var header = start(() -> processBatch(left, messages, f -> Byte.toUnsignedInt(f.bytes[0])));
 var checksum = start(() -> processBatch(right, messages, f -> Arrays.hashCode(f.bytes)));
 
-long expectedChecksum = 0;
 for (int sequence = 0; sequence < messages; sequence++) {
     // Borrow a free instance and fill its payload before publication.
     try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(pool))) {
         WorkItem item = checkout.get();
         Arrays.fill(item.bytes, (byte) sequence);
-        expectedChecksum += Arrays.hashCode(item.bytes);
         // Give each worker a right. Closing the scope returns the producer's right.
-        if (share(item, readers) != readers.size()) throw new IllegalStateException("Incomplete delivery");
+        share(item, readers);
     }
 }
+
+System.out.printf("Header total %d, checksum total %d%n", header.get(), checksum.get());
 ```
 
 `share` reserves a right for each worker and returns rights for refused deliveries. The producer’s `try` returns its own right. Each worker uses a separate `try` so its right is also returned if processing throws. The final return calls `release()` and puts the instance back in the pool. Keep the inboxes and workers alive for repeated deliveries. [Run the complete example](examples/WorkerHandoff.java)
@@ -194,9 +194,9 @@ The direct handoff and sharing paths allocate no tracker object per task. A succ
 
 For example, if a worker is still processing instance A, instance B can return to the pool as soon as its last reader finishes. In a gated ring, a consumer that leaves sequence 12 unfinished can eventually hold up the producer at wraparound. If a handler advances its sequence and hands a slot's contents to asynchronous work, it needs a separate ownership arrangement or a copy. A ring can transport a reference to a separately tracked instance. This is also how the benchmark below measures the cost of adding such a lifetime. [Disruptor guide](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Netty](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) · [Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html)
 
-## When the slow task outlives its ring slot
+## Using RefTracker with an event ring
 
-The producer can advance a ring after the relay has finished with a slot. A downstream reader still holds its right on the original instance, so it can complete later and read the same bytes. The reference ring and the free-instance stock can be sized separately. [Animated handoff](docs/architecture.md) · [Asynchronous transfer benchmark](docs/benchmarks-m4.md)
+Disruptor publishes ordered events and reuses a slot after its fixed consumers advance. RefTracker follows each pooled instance separately. A downstream task can hold the same instance after its slot has been reused. The last holder recycles that instance, even if later events finish first. Optional checkout IDs also let a delayed task verify that it has the intended checkout. A pipeline can use Disruptor to carry references and RefTracker to manage their lifetime. [Animated handoff](docs/architecture.md) · [Asynchronous transfer benchmark](docs/benchmarks-m4.md)
 
 ## Sharing formatted text between readers
 
@@ -210,13 +210,13 @@ Java 21 or later. The library has no runtime dependencies. Build from this check
 
 ```sh
 mvn package
-javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java examples/WorkerHandoff.java
+javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java src/main/java/reftracker/PoolCheckout.java examples/WorkerHandoff.java
 java -ea -cp build/example WorkerHandoff
 ```
 
 ### Optional four-slot SPSC transport
 
-This example uses a single producer and a single consumer, the relay. Its four-slot array carries references and uses JDK acquire/release operations. An asynchronous reader can keep an instance after the relay has freed the slot. The relay waits actively and drains accepted rights on shutdown after an error. [Runnable example](examples/SpscWorkerHandoff.java) · [Architecture and capacity](docs/architecture.md) · [M4 memory measurements](docs/footprint.md)
+The application creates one ring on the Java heap for the link from one producer to one consumer, the relay. Its four slots carry references using JDK acquire/release operations. Four is the capacity chosen for this example. An asynchronous reader can keep an instance after the relay has freed the slot. The relay waits actively and drains accepted rights on shutdown after an error. [Runnable example](examples/SpscWorkerHandoff.java) · [Architecture and capacity](docs/architecture.md) · [M4 memory measurements](docs/footprint.md)
 
 Build the Maven JAR, then compile and run the example with Java 21 or later.
 

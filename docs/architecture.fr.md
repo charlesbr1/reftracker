@@ -29,7 +29,9 @@ L’anneau a un producteur et un consommateur (SPSC). Le relais est le consommat
 | Anneau du producteur vers le relais | Références aux instances publiées que le relais traite encore ou doit traiter | 4 |
 | Instance | Charge utile et état de RefTracker | Une charge utile préallouée par instance |
 
-`DEPTH` fixe la capacité de l’anneau. La version sur tableau utilise une puissance de deux et un masque de bits pour associer chaque numéro de séquence à une case. Quand l’anneau est plein, le producteur attend ou reçoit un refus, selon le transport. Le pool fournit une instance par emprunt en cours, y compris pour les instances que le lecteur lent utilise encore. Deux droits sur A mobilisent une seule instance. La taille du pool et le nombre de lecteurs sont indépendants de `DEPTH`. L’animation utilise deux cases et deux instances pour rendre visible le réemploi des cases. [Mesures de l’empreinte mémoire](footprint.fr.md)
+L’application crée une seule `Inbox` pour le canal entre le producteur et le relais. Cette boîte alloue son `Object[]` une fois sur le tas Java. Les workers en aval reçoivent les mêmes instances par leur propre canal. L’exemple principal `WorkerHandoff` utilise des files pour ces canaux. Il ne crée aucun anneau SPSC.
+
+L’exemple SPSC utilise quatre cases pour que plusieurs publications puissent attendre dans un petit tableau. `DEPTH` est une puissance de deux, ce qui permet d’associer chaque numéro de séquence à une case par un masque de bits. Quand l’anneau est plein, la publication attend ou renvoie un refus. L’application choisit la capacité selon le nombre de publications qu’elle veut pouvoir mettre en attente pendant une rafale. Le pool fournit une instance par emprunt en cours, y compris pour les instances que le lecteur lent utilise encore. Deux droits sur A mobilisent une seule instance. L’animation utilise deux cases et deux instances pour rendre visible le réemploi des cases. [Mesures de l’empreinte mémoire](footprint.fr.md)
 
 ## Passage de main, réemploi des cases et ordre de restitution
 

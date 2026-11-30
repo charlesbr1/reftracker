@@ -8,17 +8,17 @@ RefTracker suit les droits d’usage de chaque instance. L’application crée l
 |---|---|---:|
 | Instance de la forme `WorkItem`, avec sa cellule de suivi | Application et **RefTracker** | **80 o** par instance, hors tableau de données |
 | Stock des instances libres, 16 références | JDK, `ArrayBlockingQueue` | **208 o** hors instances |
-| Anneau optionnel de 4 références | Exemple SPSC fourni avec **RefTracker**, JDK seul | **64 o** hors instances et threads |
+| Cœur de l’anneau optionnel, 4 références | Transport SPSC **RefTracker** mesuré dans le benchmark | **64 o** hors instances et threads |
 
 ## Transport de quatre messages
 
 | Transport vide | Origine | Taille |
 |---|---|---:|
-| Anneau SPSC de l’exemple | RefTracker, exemple d’application | **64 o** |
+| Cœur de l’anneau SPSC autonome | Benchmark RefTracker, opérations du JDK | **64 o** |
 | `ArrayBlockingQueue` | JDK | 160 o |
 | Anneau LMAX Disruptor avec sa séquence de relais | Bibliothèque externe utilisée pour la comparaison | 928 o |
 
-L’anneau est un canal distinct du stock. Ses quatre cases contiennent des références vers les instances du pool. La mesure compte les objets nécessaires à chaque transport vide. [Exemple de transport SPSC](../examples/SpscWorkerHandoff.java)
+L’anneau est un canal distinct du stock. Ses cases contiennent des références vers les instances du pool. Le cœur SPSC mesuré comprend un objet de 32 o pour les curseurs et un tableau de 32 o pour quatre références. L’exemple exécutable gère aussi le thread du relais et son arrêt. [Exemple de transport SPSC](../examples/SpscWorkerHandoff.java)
 
 ## Quand le pool grandit
 

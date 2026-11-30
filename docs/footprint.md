@@ -8,17 +8,17 @@ RefTracker tracks rights to use each instance. The application creates the insta
 |---|---|---:|
 | `WorkItem`-shaped instance with its tracking cell | Application and **RefTracker** | **80 B** per instance, excluding the data array |
 | Free-instance stock, 16 references | JDK `ArrayBlockingQueue` | **208 B** excluding the instances |
-| Optional ring, four references | **RefTracker** SPSC example using JDK operations | **64 B** excluding instances and threads |
+| Optional ring core, four references | **RefTracker** SPSC transport measured in the benchmark | **64 B** excluding instances and threads |
 
 ## Four-message transport
 
 | Empty transport | Origin | Size |
 |---|---|---:|
-| SPSC example ring | RefTracker application example | **64 B** |
+| Standalone SPSC ring core | RefTracker benchmark, JDK operations | **64 B** |
 | `ArrayBlockingQueue` | JDK | 160 B |
 | LMAX Disruptor ring with its relay sequence | External comparison library | 928 B |
 
-The ring is a channel alongside the free-instance stock. Its four slots contain references to existing pooled instances. The probe counts the objects that make up each empty transport. [SPSC transport example](../examples/SpscWorkerHandoff.java)
+The ring is a channel alongside the free-instance stock. Its slots contain references to existing pooled instances. The measured SPSC core includes a 32 B cursor object and a 32 B array for four references. The runnable example also manages the relay thread and shutdown state. [SPSC transport example](../examples/SpscWorkerHandoff.java)
 
 ## Larger pools
 

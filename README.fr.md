@@ -43,17 +43,17 @@ var readers = List.of(left, right);
 var header = start(() -> processBatch(left, messages, f -> Byte.toUnsignedInt(f.bytes[0])));
 var checksum = start(() -> processBatch(right, messages, f -> Arrays.hashCode(f.bytes)));
 
-long expectedChecksum = 0;
 for (int sequence = 0; sequence < messages; sequence++) {
     // Borrow a free instance and fill its payload before publication.
     try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(pool))) {
         WorkItem item = checkout.get();
         Arrays.fill(item.bytes, (byte) sequence);
-        expectedChecksum += Arrays.hashCode(item.bytes);
         // Give each worker a right. Closing the scope returns the producer's right.
-        if (share(item, readers) != readers.size()) throw new IllegalStateException("Incomplete delivery");
+        share(item, readers);
     }
 }
+
+System.out.printf("Header total %d, checksum total %d%n", header.get(), checksum.get());
 ```
 
 `share` réserve un droit par worker et rend les droits des envois refusés. Le `try` du producteur rend son propre droit à la sortie du bloc. Chaque worker utilise aussi un `try` pour rendre son droit même si le traitement lève une exception. Le dernier retour appelle `release()` et remet l’instance au pool. Pour les envois suivants, conserver les mêmes workers et les mêmes files. [Exemple complet exécutable](examples/WorkerHandoff.java)
@@ -194,9 +194,9 @@ Le relais et le partage directs ne créent aucun objet de suivi par tâche. Un `
 
 Si un worker traite encore l’instance A, l’instance B peut déjà revenir au pool dès que son dernier lecteur a terminé. Dans un anneau, un consommateur qui garde sa séquence en arrière peut finir par bloquer le producteur au prochain tour. S’il avance sa séquence tout en confiant le contenu d’une case à une tâche asynchrone, cette tâche a besoin d’une copie ou d’une garantie de durée de vie indépendante. L’anneau peut transporter une référence vers une instance dont RefTracker suit les droits. Le benchmark mesure précisément le coût de cette association. [Guide Disruptor](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Netty](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) · [Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html)
 
-## Quand la tâche lente survit à sa case dans l’anneau
+## Utiliser RefTracker avec un anneau
 
-Le relais libère la case dès qu’il a fini son traitement. Le lecteur en aval conserve son droit sur l’instance d’origine. Il peut finir plus tard et lire les mêmes octets. L’anneau de références et le stock des instances libres ont chacun leur propre capacité. [Transfert animé](docs/architecture.fr.md) · [Benchmark du transfert asynchrone](docs/benchmarks-m4.fr.md)
+Disruptor publie les événements dans l’ordre et réutilise une case après le passage de ses consommateurs fixes. RefTracker suit chaque instance du pool séparément. Une tâche en aval peut garder la même instance après le réemploi de sa case. Le dernier détenteur la rend au pool même si des événements plus récents ont déjà fini. Un identifiant facultatif permet aussi à une tâche retardée de vérifier qu’elle retrouve le bon emprunt. Un pipeline peut utiliser Disruptor pour transporter les références et RefTracker pour gérer leur durée de vie. [Transfert animé](docs/architecture.fr.md) · [Benchmark du transfert asynchrone](docs/benchmarks-m4.fr.md)
 
 ## Partager un message texte entre deux traitements
 
@@ -210,13 +210,13 @@ Java 21 ou ultérieur. La bibliothèque n’a aucune dépendance d’exécution.
 
 ```sh
 mvn package
-javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java examples/WorkerHandoff.java
+javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java src/main/java/reftracker/PoolCheckout.java examples/WorkerHandoff.java
 java -ea -cp build/example WorkerHandoff
 ```
 
 ### Transport SPSC facultatif à quatre cases
 
-Cet exemple utilise un producteur et un consommateur, le relais. Son tableau de quatre cases transporte des références avec les opérations acquire/release du JDK. Un lecteur asynchrone peut conserver une instance après la libération de la case par le relais. Le relais attend activement et rend les droits déjà acceptés si une erreur interrompt le traitement. [Exemple exécutable](examples/SpscWorkerHandoff.java) · [Architecture et capacité](docs/architecture.fr.md) · [Mémoire mesurée sur le M4](docs/footprint.fr.md)
+L’application alloue un anneau sur le tas Java pour le canal entre un producteur et un consommateur, le relais. Ses quatre cases transportent des références avec les opérations acquire/release du JDK. Quatre est la capacité choisie pour cet exemple. Un lecteur asynchrone peut conserver une instance après la libération de la case par le relais. Le relais attend activement et rend les droits déjà acceptés si une erreur interrompt le traitement. [Exemple exécutable](examples/SpscWorkerHandoff.java) · [Architecture et capacité](docs/architecture.fr.md) · [Mémoire mesurée sur le M4](docs/footprint.fr.md)
 
 Construire le JAR Maven, puis compiler et lancer l’exemple avec Java 21 ou plus récent.
 

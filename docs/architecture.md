@@ -4,20 +4,11 @@ English · [Français](architecture.fr.md) · [API and examples](../README.md)
 
 The application provides the pool and the ring. RefTracker tracks the rights on each instance so that the application can reuse it safely. The producer fills the instance, then publishes its Java reference. When the last right is returned, RefTracker calls `release()` and the application can put the instance back in the pool.
 
-The interactive walkthrough starts paused. Use **Previous**, **Next**, **Play** or the step slider in either sequence. On GitHub, use **Download raw file** and open the saved HTML in your browser. It works offline. [Interactive walkthrough](architecture-interactive.html)
+## Follow the animated walkthrough
 
-```mermaid
-flowchart LR
-  accTitle: Pool and asynchronous ownership
-  accDescr: The application supplies the pool and ring. The producer and relay pass a reference and rights to the slow reader. RefTracker calls release when the last right is returned.
-  P[Application pool] -->|borrow| W[Producer fills instance]
-  W -->|publish reference and right| R[Application ring]
-  R -->|pass reference and right| D[Relay]
-  D -->|pass reference and extra right| S[Slow reader]
-  D -.->|return its right| T[RefTracker on the instance]
-  S -.->|return its right| T
-  T -->|call release after last right| P
-```
+The animation starts below. To go at your own pace, open the file on GitHub, select **Download raw file** and open the downloaded file in your browser. The player starts paused. Both sequences have **Previous**, **Play**, **Next** and a step slider. [Download the interactive walkthrough (standalone HTML)](architecture-interactive.html#en)
+
+![A’s reference travels from producer to ring to relay to slow reader. The reader keeps a right to A when slot 0 is reused for B.](charts/architecture-handoff-en.gif)
 
 The ring has one producer and one consumer (SPSC). The relay is the consumer. A successful publication transfers the reference and one right. If the transport rejects the publication, the sender keeps that right. The relay checks that `retainOwnedReference()` succeeds before sending an extra right to the slow reader. If that send fails, the relay returns the extra right. The relay keeps its own right until it finishes reading and returns it with `releaseReference()`.
 
@@ -29,7 +20,7 @@ The ring has one producer and one consumer (SPSC). The relay is the consumer. A 
 | Producer-to-relay ring | References to published instances the relay has yet to finish with | 4 |
 | Instance | Its payload and RefTracker bookkeeping | One preallocated payload per instance |
 
-The application creates one `Inbox` for this producer-to-relay link. The inbox allocates its `Object[]` once on the Java heap. Downstream workers reuse the same pooled instances through their own input channels. The main `WorkerHandoff` example uses queues for these channels. It creates no SPSC ring.
+The application creates one `Inbox` for this producer-to-relay link. The inbox allocates its `Object[]` once on the Java heap. Downstream workers reuse the same pooled instances through their own input channels. Adding a worker behind the relay leaves this link unchanged. The main `WorkerHandoff` example uses queues for these channels. It creates no SPSC ring.
 
 The SPSC example uses four slots so multiple publications can be pending in a small array. `DEPTH` is a power of two so a bit mask maps each sequence number to a slot. When the ring fills, publication waits or returns a refusal. An application can choose a depth based on how many publications should be able to wait for the relay during a burst. The pool needs one instance per concurrent checkout, including any the slow reader still uses. Two rights on A still use one instance. The walkthrough uses two slots and two instances so slot reuse stays visible. [Memory measurements](footprint.md)
 
@@ -44,15 +35,6 @@ The SPSC example uses four slots so multiple publications can be pending in a sm
 | Sequence | A publication number. `#0` and `#2` are different publications that use the same slot in this two-slot ring. |
 
 The chip `A #0` shows a reference to A from publication `#0`, together with a right to use A. When it appears twice, both holders refer to the same instance. A slot marked **In use** is still reserved for the relay. The chip moves to the relay as soon as it receives the right.
-
-<details>
-<summary>Animated walkthrough</summary>
-
-![A’s reference travels from producer to ring to relay to slow reader. The reader keeps a right to A when slot 0 is reused for B.](charts/architecture-handoff-en.gif)
-
-[Open or replay the GIF](charts/architecture-handoff-en.gif?raw=1)
-
-</details>
 
 | Step | What happens | Rights on A | Rights on B |
 |---:|---|---:|---:|
@@ -85,14 +67,7 @@ A reader that receives a reference and checkout ID can call `acquireReference(ex
 
 Numeric zero is a valid ID. RefTracker records its presence separately. A matching ID is one of the conditions for acquiring a right while the checkout remains live. [Checkout ID methods](../research/checkout-ids/README.md) · [Correctness checks](verification.md)
 
-<details>
-<summary>Animation of a checkout ID changing</summary>
-
 ![A returns to the pool after checkout 0L. Once the producer reuses A with ID 7L, the request for 0L is refused and the request for 7L succeeds.](charts/architecture-checkout-id-en.gif)
-
-[Open or replay the GIF](charts/architecture-checkout-id-en.gif?raw=1)
-
-</details>
 
 | Step | Operation on A | Outstanding rights |
 |---:|---|---:|

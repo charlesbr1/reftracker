@@ -20,7 +20,7 @@ cmp "$classes/reference/$file" "$classes/current/$file"
     src/main/java/reftracker/package-info.java
 "$JAVA_HOME/bin/javac" --release 21 -Xlint:all -Werror -d "$classes" "$src" "$checkout" \
     examples/WorkerHandoff.java examples/SpscWorkerHandoff.java examples/PoolExhaustion.java \
-    research/validation/WorkerHandoffChecks.java
+    research/validation/examples/WorkerHandoffChecks.java
 python3 scripts/check-readme.py
 "$JAVA_HOME/bin/java" -ea -cp "$classes" WorkerHandoff
 "$JAVA_HOME/bin/java" -ea -cp "$classes" WorkerHandoffChecks

@@ -4,20 +4,11 @@
 
 L’application fournit le pool et l’anneau. RefTracker suit les droits sur chaque instance pour que l’application puisse la réutiliser en toute sécurité. Le producteur remplit l’instance, puis publie sa référence Java. Quand le dernier droit est rendu, RefTracker appelle `release()` et l’application peut remettre l’instance dans le pool.
 
-Le parcours interactif démarre en pause. Utilisez **Précédent**, **Suivant**, **Lire** ou le curseur dans les deux parcours. Sur GitHub, utilisez **Download raw file**, puis ouvrez le fichier HTML dans votre navigateur. Il fonctionne hors ligne. [Parcours interactif](architecture-interactive.html)
+## Suivre le parcours animé
 
-```mermaid
-flowchart LR
-  accTitle: Pool et droits d’usage asynchrones
-  accDescr: L’application fournit le pool et l’anneau. Le producteur et le relais transmettent une référence et des droits au lecteur lent. RefTracker appelle release à la dernière restitution.
-  P[Pool de l’application] -->|emprunter| W[Producteur qui remplit l’instance]
-  W -->|publier la référence et le droit| R[Anneau de l’application]
-  R -->|transmettre la référence et le droit| D[Relais]
-  D -->|transmettre la référence et un droit de plus| S[Lecteur lent]
-  D -.->|rendre son droit| T[RefTracker sur l’instance]
-  S -.->|rendre son droit| T
-  T -->|appeler release après le dernier droit| P
-```
+L’animation commence ci-dessous. Pour avancer à votre rythme, ouvrez le fichier sur GitHub et cliquez sur **Download raw file**, puis ouvrez le fichier téléchargé dans votre navigateur. Le lecteur démarre en pause. Il propose **Précédent**, **Lire**, **Suivant** et un curseur pour les deux parcours. [Télécharger le parcours interactif (HTML autonome)](architecture-interactive.html#fr)
+
+![La référence vers A passe du producteur à l’anneau, puis au relais et au lecteur lent. Le lecteur garde un droit sur A quand la case 0 est réutilisée pour B.](charts/architecture-handoff-fr.gif)
 
 L’anneau a un producteur et un consommateur (SPSC). Le relais est le consommateur. Une publication acceptée transfère la référence et un droit. Si le transport refuse la publication, l’émetteur garde ce droit. Le relais vérifie que `retainOwnedReference()` réussit avant de transmettre un droit supplémentaire au lecteur lent. Si l’envoi échoue, le relais rend le droit supplémentaire. Il garde son propre droit jusqu’à la fin de sa lecture, puis le rend avec `releaseReference()`.
 
@@ -29,7 +20,7 @@ L’anneau a un producteur et un consommateur (SPSC). Le relais est le consommat
 | Anneau du producteur vers le relais | Références aux instances publiées que le relais traite encore ou doit traiter | 4 |
 | Instance | Charge utile et état de RefTracker | Une charge utile préallouée par instance |
 
-L’application crée une seule `Inbox` pour le canal entre le producteur et le relais. Cette boîte alloue son `Object[]` une fois sur le tas Java. Les workers en aval reçoivent les mêmes instances par leur propre canal. L’exemple principal `WorkerHandoff` utilise des files pour ces canaux. Il ne crée aucun anneau SPSC.
+L’application crée une seule `Inbox` pour le canal entre le producteur et le relais. Cette boîte alloue son `Object[]` une fois sur le tas Java. Les workers en aval reçoivent les mêmes instances par leur propre canal. Ajouter un worker derrière le relais conserve le même anneau. L’exemple principal `WorkerHandoff` utilise des files pour ces canaux. Il ne crée aucun anneau SPSC.
 
 L’exemple SPSC utilise quatre cases pour que plusieurs publications puissent attendre dans un petit tableau. `DEPTH` est une puissance de deux, ce qui permet d’associer chaque numéro de séquence à une case par un masque de bits. Quand l’anneau est plein, la publication attend ou renvoie un refus. L’application choisit la capacité selon le nombre de publications qu’elle veut pouvoir mettre en attente pendant une rafale. Le pool fournit une instance par emprunt en cours, y compris pour les instances que le lecteur lent utilise encore. Deux droits sur A mobilisent une seule instance. L’animation utilise deux cases et deux instances pour rendre visible le réemploi des cases. [Mesures de l’empreinte mémoire](footprint.fr.md)
 
@@ -44,15 +35,6 @@ L’exemple SPSC utilise quatre cases pour que plusieurs publications puissent a
 | Séquence | Le numéro d’une publication. `#0` et `#2` sont deux publications distinctes qui utilisent la même case dans cet anneau à deux cases. |
 
 Le badge `A #0` représente la référence vers A issue de la publication `#0`, avec un droit d’usage. Quand il apparaît deux fois, les deux détenteurs utilisent la même instance. Une case marquée **Occupée** reste réservée au relais. Le badge passe au relais dès qu’il reçoit le droit.
-
-<details>
-<summary>Séquence animée</summary>
-
-![La référence vers A passe du producteur à l’anneau, puis au relais et au lecteur lent. Le lecteur garde un droit sur A quand la case 0 est réutilisée pour B.](charts/architecture-handoff-fr.gif)
-
-[Ouvrir ou relancer le GIF](charts/architecture-handoff-fr.gif?raw=1)
-
-</details>
 
 | Étape | Ce qui se passe | Droits sur A | Droits sur B |
 |---:|---|---:|---:|
@@ -85,14 +67,7 @@ Un lecteur qui reçoit une référence et un identifiant d’emprunt peut appele
 
 Le zéro numérique est un identifiant valide. RefTracker mémorise séparément sa présence. La correspondance de l’identifiant fait partie des conditions pour obtenir un droit pendant que l’emprunt est encore actif. [Méthodes liées aux identifiants](../research/checkout-ids/README.md) · [Vérifications](verification.md)
 
-<details>
-<summary>Animation d’un changement d’identifiant d’emprunt</summary>
-
 ![A retourne au pool après l’emprunt 0L. Quand le producteur réemprunte A avec l’identifiant 7L, la demande pour 0L est refusée et celle pour 7L aboutit.](charts/architecture-checkout-id-fr.gif)
-
-[Ouvrir ou relancer le GIF](charts/architecture-checkout-id-fr.gif?raw=1)
-
-</details>
 
 | Étape | Opération sur A | Droits en cours |
 |---:|---|---:|

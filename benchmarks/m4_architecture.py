@@ -398,51 +398,45 @@ def write_animation(path, language, fonts, steps, renderer):
             raise ValueError(f'incomplete animation {path}')
 
 
-def describe_handoff(step, language):
+def handoff_state(step, language):
     def name(token):
         return f'{token.instance} #{token.sequence}' if token else local(('no right', 'aucun droit'), language)
 
-    slot = local(('Slot', 'Case'), language)
+    slot = local(('Ring slot', 'Case de l’anneau'), language)
     slots = []
     for index, token in enumerate(step.ring):
         if index == step.reserved_slot:
             label = local(('reserved by relay', 'réservée au relais'), language)
         else:
             label = name(token) if token else local(('free', 'libre'), language)
-        slots.append(f'{slot} {index} ({label})')
+        slots.append((f'{slot} {index}', label))
     pool = ', '.join(step.pool) or local(('empty', 'vide'), language)
-    producer = local(('Producer', 'Producteur'), language)
-    relay = local(('Relay', 'Relais'), language)
-    reader = local(('Slow reader', 'Lecteur lent'), language)
     rights = local(('Rights', 'Droits'), language)
-    conjunction = local((' and ', ' et '), language)
-    return (
-        f'Pool ({pool}). {producer} ({name(step.producer)}). '
-        f'{conjunction.join(slots)}. '
-        f'{relay} ({name(step.relay)}). {reader} ({name(step.slow)}). '
-        f'{rights} (A {step.rights("A")}, B {step.rights("B")}).'
-    )
+    return [('Pool', pool), (local(('Producer', 'Producteur'), language), name(step.producer)),
+            *slots, (local(('Relay', 'Relais'), language), name(step.relay)),
+            (local(('Slow reader', 'Lecteur lent'), language), name(step.slow)),
+            (rights, f'A {step.rights("A")} · B {step.rights("B")}')]
 
 
-def describe_checkout(step, language):
-    label = local(('Active ID', 'Identifiant actif'), language)
-    group = [f'{label} ({step.key or local(("none", "aucun"), language)}).']
+def checkout_state(step, language):
+    none = local(('none', 'aucun'), language)
+    right = local(('right to A', 'droit sur A'), language)
+    no_right = local(('no right', 'aucun droit'), language)
+    request = none
     if step.request is not None:
-        label = local(('Requested ID', 'Identifiant demandé'), language)
         status = local(('right acquired', 'droit acquis') if step.accepted else ('refused', 'refusé'), language)
-        group.append(f'{label} ({step.request}, {status}).')
-    if step.rights() == 0:
-        group.append(local(('A is in the pool.', 'A est dans le pool.'), language))
-    if step.producer:
-        group.append(local(('The producer has a right on A.', 'Le producteur détient un droit sur A.'), language))
-    if step.reader:
-        group.append(local(('The reader has a right on A.', 'Le lecteur détient un droit sur A.'), language))
-    return ' '.join(group)
+        request = f'{step.request} · {status}'
+    pool = local(('empty', 'vide'), language) if step.rights() else 'A'
+    return [('Pool', pool), (local(('Producer', 'Producteur'), language), right if step.producer else no_right),
+            (local(('Active ID', 'Identifiant actif'), language), step.key or none),
+            (local(('Requested ID', 'Identifiant demandé'), language), request),
+            (local(('Reader', 'Lecteur'), language), right if step.reader else no_right),
+            (local(('Rights', 'Droits'), language), f'A {step.rights()}')]
 
 
 def interactive_frames(timelines, fonts):
     palette = palette_image()
-    descriptions = {'handoff': describe_handoff, 'checkout-id': describe_checkout}
+    states = {'handoff': handoff_state, 'checkout-id': checkout_state}
     result = {}
     for language in ('en', 'fr'):
         result[language] = {}
@@ -453,10 +447,12 @@ def interactive_frames(timelines, fonts):
                 with BytesIO() as encoded:
                     image.save(encoded, format='PNG', optimize=True)
                     png = b64encode(encoded.getvalue()).decode('ascii')
+                state = states[timeline](step, language)
                 frames.append({
                     'title': local(step.title, language),
                     'caption': local(step.caption, language),
-                    'alt': descriptions[timeline](step, language),
+                    'alt': ' '.join(f'{label} ({value}).' for label, value in state),
+                    'state': state,
                     'duration': step.duration,
                     'png': png,
                 })
@@ -472,8 +468,8 @@ INTERFACE = {
     ),
     'language': ('Language', 'Langue'),
     'timeline': ('Sequence', 'Parcours'),
-    'handoff': ('Handoff and ring slot reuse', 'Passage de main et réemploi des cases'),
-    'checkout': ('Checkout IDs and stale requests', 'Identifiants d’emprunt et demandes retardées'),
+    'handoff': ('Handoff and ring reuse', 'Passage de main et anneau'),
+    'checkout': ('Checkout IDs', 'Identifiants d’emprunt'),
     'controls': ('Playback controls', 'Commandes de lecture'),
     'previous': ('Previous', 'Précédent'),
     'next': ('Next', 'Suivant'),
@@ -501,24 +497,40 @@ INTERACTIVE_HTML = """<!doctype html>
 <style>
   :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.45; }
   body { margin: 0; }
-  main { max-width: 60rem; padding: 1.25rem; margin: auto; }
+  main { max-width: 60rem; padding: clamp(.8rem, 3vw, 1.4rem); margin: auto; }
   h1, h2 { line-height: 1.2; }
   h1 { margin: 0 0 .45rem; }
-  .settings, .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .9rem; }
-  .settings { margin: 1rem 0; }
-  .settings label { display: grid; gap: .25rem; min-width: 0; max-width: 100%; font-weight: 600; }
-  button, select { font: inherit; min-height: 2.75rem; max-width: 100%; padding: .35rem .7rem; }
+  #player > p:first-child { margin: .45rem 0; }
+  .settings, .controls, .transport-buttons { display: grid; gap: .5rem; }
+  .settings { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); margin: .85rem 0; }
+  .settings label, .seek { display: grid; gap: .2rem; min-width: 0; font-weight: 600; font-size: .9rem; }
+  button, select { min-width: 0; min-height: 2.75rem; font: inherit; }
+  select { width: 100%; padding: 0 .4rem; }
+  button { border: 1px solid ButtonText; border-radius: .4rem; padding: .3rem .25rem; cursor: pointer; }
+  #play { color: white; background: #146559; border-color: #146559; font-weight: 700; }
   button[aria-disabled="true"] { opacity: .55; cursor: default; }
   :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-  .seek { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; flex: 1 1 15rem; }
-  .seek input { min-width: 6rem; min-height: 2rem; flex: 1; }
-  .status { display: flex; flex-wrap: wrap; gap: .55rem; margin: .6rem 0 1rem; }
+  .controls { grid-template-columns: minmax(14rem, 1fr) minmax(10rem, 1fr); align-items: end; }
+  .transport-buttons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .seek input { width: 100%; min-width: 0; height: 1.7rem; margin: 0; accent-color: #146559; }
+  .status { display: flex; flex-wrap: wrap; gap: .45rem; margin: .6rem 0 .8rem; }
   #position { font-weight: 700; }
   figure { margin: 0; }
-  img { display: block; width: 100%; height: auto; border-radius: .45rem; }
+  #diagram { display: block; width: 100%; height: auto; border-radius: .45rem; }
+  .step-state { display: none; }
   figcaption h2 { margin: .85rem 0 .25rem; font-size: 1.15rem; }
   figcaption p { margin: 0 0 .75rem; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  @media (max-width: 40rem) {
+    .settings { grid-template-columns: minmax(0, 6rem) minmax(0, 1fr); }
+    .controls { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+    #diagram { display: none; }
+    .step-state { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; margin: .7rem 0; }
+    .step-state div { padding: .35rem .5rem; border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+                      border-radius: .35rem; overflow-wrap: anywhere; }
+    .step-state dt { font-size: .82rem; }
+    .step-state dd { margin: 0; font-weight: 700; }
+  }
 </style>
 </head>
 <body>
@@ -539,9 +551,11 @@ INTERACTIVE_HTML = """<!doctype html>
       </label>
     </div>
     <div id="controls" class="controls" role="group" aria-describedby="shortcuts">
-      <button type="button" id="previous" data-message="previous" aria-keyshortcuts="ArrowLeft"></button>
-      <button type="button" id="play" aria-keyshortcuts="Space Escape"></button>
-      <button type="button" id="next" data-message="next" aria-keyshortcuts="ArrowRight"></button>
+      <div class="transport-buttons">
+        <button type="button" id="previous" data-message="previous" aria-keyshortcuts="ArrowLeft"></button>
+        <button type="button" id="play" aria-keyshortcuts="Space Escape"></button>
+        <button type="button" id="next" data-message="next" aria-keyshortcuts="ArrowRight"></button>
+      </div>
       <label class="seek"><span data-message="scrub"></span>
         <input type="range" id="seek" min="1" step="1" value="1">
       </label>
@@ -557,6 +571,7 @@ INTERACTIVE_HTML = """<!doctype html>
       <figcaption>
         <h2 id="step-title"></h2>
         <p id="caption"></p>
+        <dl class="step-state" id="step-state"></dl>
       </figcaption>
     </figure>
     <p id="shortcuts" data-message="keys"></p>
@@ -574,9 +589,10 @@ const previous = byId("previous");
 const next = byId("next");
 const seek = byId("seek");
 const diagram = byId("diagram");
-let language = ["#en", "#fr"].includes(location.hash) ? location.hash.slice(1)
+const initial = location.hash.slice(1).match(/^(en|fr)(?:-(checkout-id))?$/);
+let language = initial ? initial[1]
   : (navigator.language || "").toLowerCase().startsWith("fr") ? "fr" : "en";
-let timeline = "handoff";
+let timeline = initial?.[2] || "handoff";
 let index = 0;
 let timer = null;
 let playing = false;
@@ -599,7 +615,18 @@ function imageAndText(announce = false) {
   const position = labels().position.replace("{current}", index + 1).replace("{total}", steps.length);
   const status = playing ? labels().playing : labels().paused;
   const image = "data:image/png;base64," + frame.png;
-  if (diagram.getAttribute("src") !== image) diagram.src = image;
+  if (diagram.getAttribute("src") !== image) {
+    diagram.src = image;
+    byId("step-state").replaceChildren(...frame.state.map(([label, value]) => {
+      const row = document.createElement("div");
+      const term = document.createElement("dt");
+      const detail = document.createElement("dd");
+      term.textContent = label;
+      detail.textContent = value;
+      row.append(term, detail);
+      return row;
+    }));
+  }
   diagram.alt = frame.alt;
   byId("step-title").textContent = frame.title;
   byId("caption").textContent = frame.caption;
@@ -683,6 +710,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 applyLanguage();
+timelineSelect.value = timeline;
 imageAndText();
 byId("player").hidden = false;
 </script>

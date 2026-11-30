@@ -20,6 +20,8 @@ RefTracker tracks rights to use each instance. The application creates the insta
 
 The ring is a channel alongside the free-instance stock. Its slots contain references to existing pooled instances. The measured SPSC core includes a 32 B cursor object and a 32 B array for four references. The runnable example also manages the relay thread and shutdown state. [SPSC transport example](../examples/SpscWorkerHandoff.java)
 
+With this JVM’s 4 B compressed references and 8 B alignment, the cursor object and array take about **112 B at 16 slots** and **304 B at 64 slots**. Payload memory depends on how many instances the pool allocates. Increasing ring depth can let more of those instances stay in flight.
+
 ## Larger pools
 
 The table shows the increase in Java heap after preallocation and garbage collection, including the payloads. Worker threads have their own memory. The benchmark reduces stock size as payloads grow.

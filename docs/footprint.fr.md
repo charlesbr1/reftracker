@@ -20,6 +20,8 @@ RefTracker suit les droits d’usage de chaque instance. L’application crée l
 
 L’anneau est un canal distinct du stock. Ses cases contiennent des références vers les instances du pool. Le cœur SPSC mesuré comprend un objet de 32 o pour les curseurs et un tableau de 32 o pour quatre références. L’exemple exécutable gère aussi le thread du relais et son arrêt. [Exemple de transport SPSC](../examples/SpscWorkerHandoff.java)
 
+Avec les références compressées de 4 o et l’alignement de 8 o de cette JVM, l’objet et le tableau occupent environ **112 o à 16 cases** et **304 o à 64 cases**. La mémoire des données dépend du nombre d’instances allouées par le pool. Un anneau plus profond peut garder davantage de ces instances en circulation.
+
 ## Quand le pool grandit
 
 Le tableau donne la hausse du tas Java après préallocation et GC, charges utiles comprises. Les threads de traitement ont leur propre mémoire. Pour les charges plus grosses, on réduit le nombre d’instances.

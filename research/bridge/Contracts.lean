@@ -175,7 +175,7 @@ private def closeEffects (p : Path) :=
   (!detach || (has p 175 (args "read reftracker/RefTracker$Cell.standby:Lreftracker/RefTracker$Cell;" ["@1"]) &&
     has p 182 (args "write reftracker/RefTracker$Cell.standby:Lreftracker/RefTracker$Cell;" ["@1","null"])))
 
-/-- Every successful retirement took the guarded shortcut or one of the two
+/- Every successful retirement took the guarded shortcut or one of the two
     winning CAS elections. Only the elections touch the cell's representation. -/
 set_option maxRecDepth 16000 in
 theorem retirement_election : retirePaths.all closeEffects := by decide

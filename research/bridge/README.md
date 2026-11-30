@@ -1,0 +1,52 @@
+# From the compiled tracker to Lean
+
+[Français](#du-tracker-compilé-à-lean)
+
+The verifier recompiles the published Java source and checks properties of the resulting implementation. Its strongest concurrency result addresses a specific race. A thread validates an old checkout id and pauses immediately before adding its right. If the last owner rearms the **same counter cell**, the paused thread's addition must precede the rearm in synchronization order, under the history and client assumptions below.
+
+| Property | What the checker establishes |
+| --- | --- |
+| Id comparison | The lifted comparison always returns a Boolean. It succeeds exactly for the live typed key, including numeric zero and every other 64-bit pattern. Text equality represents Java UTF-16 content equality. |
+| Batch retain | A negative count takes the exception path, zero succeeds without an update, and an admitted positive count credits exactly twice its value to the captured cell's raw word. The proof allows other batches to commit between admission and addition, including across the sign bit. |
+| Probe and final return | The probe balances its pin, rechecks the cell and key before crediting, and marks a revival from zero. Every successful retirement follows a winning close CAS. The pin sample selects either an in-place rearm or installation of the captured successor. |
+| Scoped API | The checked paths include publication of the handle's owner, same-thread access, clearing before release, callback failure, and the release attempt if handle allocation fails. These are local control-flow and operand checks. |
+| Progress | The internal call graph has decreasing ranks and forward-only paths. The direct batch retain uses at most **one** atomic read-modify-write (RMW), a return at most **three**, and a lookup at most **five** including optional standby installation. A scoped use has a bound of **eight** for tracking. Plain volatile accesses and application calls are outside these counts. |
+
+[Value and reuse theorems](Refinement.lean) · [Pin history](Pins.lean) · [Method contracts](Contracts.lean) · [Composed operation bounds](Progress.lean)
+
+### What crosses the Java boundary
+
+1. Compile the production source with `javac --release 21 -g:none`. Read the resolved instructions, descriptors, exception tables and field declarations with `javap`.
+2. Generate guarded traces for the 26 concrete methods and constructors of `RefTracker`, `Cell` and `Borrow`. Check the class initializer separately for the three VarHandle targets and its reflective failure handler. A new concrete method outside the inventory fails the build.
+3. Replay the instruction streams with a second operand-stack interpreter written in Lean. For each method the kernel checks equality of the entire list of symbolic paths, including the selected exceptional edges. A path can contain incompatible observations. Properties proved for every path also hold for any feasible subset.
+4. Interpret the key-comparison and batch-retain traces as value-level functions and compare them to the existing models. For concurrent reuse, connect specific branch outcomes, volatile accesses and RMWs to the ordering and pin-accounting theorems. The guarded paths and all Lean inputs are regenerated in a fresh directory on every run.
+
+[Instruction semantics](JvmPaths.lean) · [Disassembly reader](lift.py) · [Value translation](expressions.py)
+
+### Scope of the guarantee
+
+The **whole-program refinement under the Java Memory Model is open**. In particular, a proof still has to construct the key, rights, pin and successor histories jointly from *every* legal Java execution. The old-probe theorem assumes a synchronization-order embedding, the observed active key and pin sample, one timeline of pin operations on the same cell, and no reissue of an id that a delayed request can still name. It derives the distinguished probe's contribution at the sample from that timeline. A local winning CAS alone does not establish uniqueness of the application's callback across all histories.
+
+The trusted boundary includes the compiler and disassembler, the extraction of instructions and method inputs, the value translator, the specified JVM/JDK operations, and the Lean kernel. The replay interpreter formalizes the JVM subset and exception behavior used here. It assumes successful linking and class initialization for calls, well-typed VarHandles, and ordinary execution. Specified callback and allocation failure paths are included. Arbitrary asynchronous VM failure is outside the model. String values in the model denote equivalence classes of Java code-unit sequences, including sequences with unpaired surrogates.
+
+The client must hold a distinct right for each concurrent retaining caller, return it exactly once, publish the instance safely, and keep its id stable until retirement. The abstract `release()` callback belongs to the client. The progress bound gives algorithmic wait-freedom when the counted primitives and other local steps complete in bounded work for the given input. The JDK supplies atomicity and memory effects, without a worst-case latency bound for a thread, allocation or a user callback. [JVM instructions](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-6.html) · [JMM synchronization order](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.4) · [VarHandle contract](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/invoke/VarHandle.html)
+
+### Reproduce
+
+Use a full JDK 21 or later, Python 3.10+ and Lean 4.8.0. From the repository root:
+
+```sh
+export JAVA_HOME=/path/to/jdk
+export LEAN=/path/to/lean-4.8.0/bin/lean
+sh research/bridge/verify.sh --mutations
+```
+
+The mutation check compiles four independently changed Java sources. It requires the generated Lean input to compile, then checks that the intended theorem fails for each change. The changes accept unequal numeric ids, credit three raw units per right, rearm a pinned cell, or omit the revival mark. [Mutation checks](mutations.py)
+
+## Du tracker compilé à Lean
+
+Le scénario central est celui d’un thread qui valide un ancien id puis s’arrête juste avant d’ajouter son droit. Si le dernier propriétaire réarme **la même cellule de compteur**, Lean démontre, sous les hypothèses d’historique précisées ci-dessus, que l’addition associée à l’ancien id précède ce réarmement. La preuve autorise des opérations d’autres threads entre les deux instructions.
+
+À chaque vérification, le Java publié est recompilé. Un interpréteur Lean rejoue le bytecode désassemblé des 26 méthodes concrètes et constructeurs. L’initialiseur statique est contrôlé séparément. Les propriétés portent notamment sur les id texte et numériques, le crédit d’un lot malgré les opérations intercalées, le retour de la dernière référence et les chemins d’exception des emprunts. Pour la gestion des droits, les bornes sont d’une opération atomique de lecture-modification-écriture pour partager un lot, de trois pour restituer un droit et de cinq pour une prise par id, installation éventuelle de la cellule de secours comprise.
+
+**La certification complète selon le modèle mémoire Java reste ouverte.** Il faut encore démontrer que toute exécution légale produit ensemble les historiques de droits, d’identifiants, de sondes et de cellules utilisés par les théorèmes. Le désassembleur, une partie de la traduction et la sémantique choisie pour les opérations du JDK font partie des hypothèses. L’appelant doit publier correctement l’instance, détenir et restituer chaque droit selon le contrat et choisir un id frais tant qu’une demande ancienne peut le citer. Le recyclage applicatif et les pauses de la JVM ont leur propre durée. La commande ci-dessus reproduit également les quatre modifications volontairement fautives rejetées par les preuves.

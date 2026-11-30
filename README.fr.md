@@ -225,6 +225,6 @@ sh scripts/check.sh
 
 Pour générer la documentation HTML de l’API, exécuter `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-Lean vérifie les bornes du compteur, les débordements, l’admission et le recyclage dans des modèles. La correspondance avec le Java et son modèle mémoire reste revue manuellement. [Preuves et vérifications](docs/verification.md)
+Lean rejoue le bytecode compilé et vérifie les id, le partage par lots, les branches du dernier retour et les bornes sur les opérations atomiques. La preuve d’une prise retardée couvre le réemploi de la même cellule sous des hypothèses explicites d’ordre de synchronisation. La preuve globale selon le modèle mémoire Java reste ouverte. [Preuves sur le bytecode et portée](research/bridge/README.md#du-tracker-compilé-à-lean) · [Preuves et vérifications](docs/verification.md)
 
 [Licence MIT](LICENSE)

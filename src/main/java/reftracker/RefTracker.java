@@ -348,6 +348,11 @@ public abstract class RefTracker {
         // We keep our own right until this CAS, so the checkout cannot change.
         long observed = cell.rights;
         boolean last = observed == RIGHT;
+        // The sole holder of an unkeyed checkout cannot gain a concurrent co-owner.
+        // This volatile snapshot observes earlier returns, and the count is ready for reuse.
+        if (last && id == null && numericId == 0L && !zeroId && cell.pins == 0) {
+            return true;
+        }
         if (Cell.RIGHTS.compareAndSet(cell, observed, last ? CLOSED : observed - RIGHT)) {
             if (!last) return false;
         } else {

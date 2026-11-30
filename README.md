@@ -8,7 +8,7 @@ RefTracker helps you manage a **pool of reusable object instances** shared acros
 
 **Java 21+ · no runtime dependencies.** Once initialized, the direct handoff is garbage-less, with **0 locks, 0 tracker allocations per task, 0 payload copies**. Its counter is *wait-free* assuming bounded atomic primitives. Your queue and recycle callback determine how instances are acquired and returned. The example uses locking queues.
 
-[Run the example](#build-and-verify) · [API](#api) · [Choosing a pool](#when-to-use-it) · [Benchmarks](#when-the-slow-task-outlives-its-ring-slot) · [Verification](docs/verification.md)
+[Run the example](#build-and-verify) · [API](#api) · [Choosing a pool](#when-to-use-it) · [Benchmarks](#when-the-slow-task-outlives-its-ring-slot) · [Mac mini M4 benchmarks](docs/benchmarks-m4.md) · [Verification](docs/verification.md)
 
 ## From the pool to two workers
 
@@ -43,7 +43,7 @@ static int processOne(ArrayBlockingQueue<WorkItem> inbox, ToIntFunction<WorkItem
 }
 ```
 
-Passing a right needs **zero counter updates**. Sharing with more readers takes one atomic update for the batch on success. Returning a right takes at most three atomic read-modify-write operations. The bookkeeping can finish even if another worker stops. That worker’s outstanding right still keeps the instance out of the pool.
+Passing a right needs **zero counter updates**. Sharing with more readers takes one atomic update for the batch on success. The sole holder of an instance with no checkout ID and no pending pin can return it without updating the counter. Other returns take at most three atomic read-modify-write operations. The bookkeeping can finish even if another worker stops. That worker’s outstanding right still keeps the instance out of the pool.
 
 With one preallocated instance and three persistent readers, the allocation check measured **0 bytes** on the producer and readers across 50,000 publications and 150,000 returns after warmup. A successful scoped borrow creates a handle. [Allocation check and JVM settings](docs/verification.md)
 
@@ -83,6 +83,8 @@ static boolean handoff(WorkItem item, ArrayBlockingQueue<WorkItem> inbox) {
 ## Optional acquisition by checkout id
 
 A diagnostic that may skip completed checkouts can queue the Java reference and the id observed at publication without holding a right while it waits. `tryUse` runs the supplied check synchronously only if it acquires that checkout. The check can safely read the instance until it returns.
+
+Group work on the same checkout in one `tryUse` action to share the cost of acquisition and return. The action keeps its right until it finishes. Acquire separately when each task must check whether the checkout is still accessible at the start of its work.
 
 ```java
 static boolean reportChecksum(WorkItem item, String captureId, IntConsumer report) {
@@ -216,6 +218,19 @@ mvn package
 javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java examples/WorkerHandoff.java
 java -ea -cp build/example WorkerHandoff
 ```
+
+### Optional Disruptor example
+
+The [hybrid example](examples/DisruptorWorkerHandoff.java) uses a single producer and a relay. The ring transports references to pooled instances. Each instance returns to the pool after its last right is returned, so an asynchronous reader can keep an instance after its ring slot has been reused. The example also covers rejected publications and shutdown after a relay failure.
+
+After building RefTracker with Maven, set `DISRUPTOR_JAR` to the path of the Disruptor 4.0.0 JAR and run the example.
+
+```sh
+javac --release 21 -cp "target/reftracker-0.9.0.jar:$DISRUPTOR_JAR" -d build/disruptor-example examples/DisruptorWorkerHandoff.java
+java -ea -cp "build/disruptor-example:target/reftracker-0.9.0.jar:$DISRUPTOR_JAR" DisruptorWorkerHandoff
+```
+
+### Verification suite
 
 The check script compiles the packaged class and example, checks Javadoc, checks binary compatibility with a text-only client, and runs bytecode and concurrency tests on the published class. Set `JAVA_HOME` to a full JDK. Python 3.9+ is also required.
 

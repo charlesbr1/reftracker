@@ -8,7 +8,7 @@ RefTracker permet de gérer un **pool d’instances réutilisables** partagées 
 
 **Java 21+ · aucune dépendance à l’exécution.** Après initialisation, le transfert direct est *garbage-less*, avec **0 verrou, 0 allocation du tracker par tâche, 0 copie du contenu**. Le compteur est *wait-free* si les primitives atomiques sont bornées. Les propriétés de l’emprunt et du retour au pool dépendent de la file et du callback choisis. Les files de l’exemple prennent un verrou.
 
-[Exécuter l’exemple](#compiler-et-vérifier) · [API](#api) · [Choix du pool](#choisir-selon-lusage) · [Benchmarks](#quand-la-tâche-lente-survit-à-sa-case-dans-lanneau) · [Vérification](docs/verification.md)
+[Exécuter l’exemple](#compiler-et-vérifier) · [API](#api) · [Choix du pool](#choisir-selon-lusage) · [Benchmarks](#quand-la-tâche-lente-survit-à-sa-case-dans-lanneau) · [Benchmarks sur Mac mini M4](docs/benchmarks-m4.fr.md) · [Vérification](docs/verification.md)
 
 ## Du pool à deux workers
 
@@ -43,7 +43,7 @@ static int processOne(ArrayBlockingQueue<WorkItem> inbox, ToIntFunction<WorkItem
 }
 ```
 
-Transmettre un droit demande **zéro mise à jour du compteur**. Un partage réussi avec plusieurs lecteurs demande une seule mise à jour atomique pour tout le lot. Rendre un droit prend au plus trois lectures-modifications-écritures atomiques. Le comptage peut se terminer même si un autre worker s’arrête. Le droit conservé par ce worker empêche toujours la remise au pool.
+Transmettre un droit demande **zéro mise à jour du compteur**. Un partage réussi avec plusieurs lecteurs demande une seule mise à jour atomique pour tout le lot. Le détenteur du dernier droit peut remettre l’instance au pool sans mise à jour du compteur si l’emprunt n’a pas d’identifiant et qu’aucune sonde ne protège la cellule. Les autres retours demandent au plus trois lectures-modifications-écritures atomiques. Le comptage peut se terminer même si un autre worker s’arrête. Le droit conservé par ce worker empêche toujours la remise au pool.
 
 Avec une instance préallouée et trois lecteurs persistants, le test d’allocation a mesuré **0 octet** sur le producteur et les lecteurs pendant 50 000 publications et 150 000 restitutions après échauffement. Un emprunt réussi par `tryBorrow` crée un handle. [Mesure d’allocation et paramètres de la JVM](docs/verification.md)
 
@@ -83,6 +83,8 @@ static boolean handoff(WorkItem item, ArrayBlockingQueue<WorkItem> inbox) {
 ## Acquisition facultative par id d’emprunt
 
 Un diagnostic qui peut ignorer un emprunt terminé met en file la référence Java et l’id mémorisé à la publication. Il ne réserve aucun droit en attendant. `tryUse` exécute le contrôle sur le thread appelant si cet emprunt est encore accessible. Le contrôle peut lire l’instance pendant cet appel.
+
+Regrouper le travail sur un même emprunt dans une action `tryUse` mutualise le coût d’acquisition et de restitution. L’action conserve son droit jusqu’à sa fin. Acquérir séparément lorsque chaque tâche doit vérifier que l’emprunt est encore accessible au début de son traitement.
 
 ```java
 static boolean reportChecksum(WorkItem item, String captureId, IntConsumer report) {
@@ -216,6 +218,19 @@ mvn package
 javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java examples/WorkerHandoff.java
 java -ea -cp build/example WorkerHandoff
 ```
+
+### Exemple Disruptor facultatif
+
+L’[exemple hybride](examples/DisruptorWorkerHandoff.java) utilise un seul producteur et un relais. L’anneau transporte les références aux instances du pool. Chaque instance retourne au pool après la dernière restitution, ce qui permet à un lecteur asynchrone de la conserver après le réemploi de sa case dans l’anneau. L’exemple couvre aussi les publications refusées et l’arrêt après une erreur du relais.
+
+Après la construction de RefTracker avec Maven, indiquer le chemin du JAR Disruptor 4.0.0 dans `DISRUPTOR_JAR` et lancer l’exemple.
+
+```sh
+javac --release 21 -cp "target/reftracker-0.9.0.jar:$DISRUPTOR_JAR" -d build/disruptor-example examples/DisruptorWorkerHandoff.java
+java -ea -cp "build/disruptor-example:target/reftracker-0.9.0.jar:$DISRUPTOR_JAR" DisruptorWorkerHandoff
+```
+
+### Suite de vérification
 
 Le script vérifie la Javadoc, l’exemple, la compatibilité binaire d’un ancien client texte et les entrelacements concurrents sur la classe publiée. Définir `JAVA_HOME` vers un JDK complet et installer Python 3.9+.
 

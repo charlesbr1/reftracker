@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.charlesbr1</groupId>
   <artifactId>reftracker</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.9.0</version>
   <name>RefTracker</name>
   <description>Shared ownership of reusable Java objects</description>
   <licenses><license><name>MIT License</name><url>https://opensource.org/license/mit</url></license></licenses>

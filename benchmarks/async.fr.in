@@ -1,25 +1,25 @@
-# Une trame qui survit à sa case dans l’anneau
+# Utiliser une instance après le réemploi de sa case dans l’anneau
 
 [English](async-handoff.md) · Français · [RefTracker](../README.fr.md)
 
-Un décodeur sur le thread de l’anneau confie un calcul sur la trame entière à un thread plus lent. Après l’envoi, le décodeur consulte encore le contenu puis passe à la trame suivante. La tâche lente doit retrouver exactement les octets reçus, même si le producteur a déjà écrasé la case d’origine. C’est la situation qui donne un intérêt à un droit indépendant sur la trame. L’[essai à destinataires fixes](benchmarks.fr.md) mesure un autre usage où tous les lecteurs restent dans l’anneau.
+Un décodeur sur le thread de l’anneau confie un calcul sur tout le tableau d’octets à un thread plus lent. Après l’envoi, le décodeur consulte encore le contenu puis passe au message suivant. La tâche lente doit retrouver exactement les octets reçus, même si le producteur a déjà écrasé la case d’origine. C’est la situation qui donne un intérêt à un droit indépendant sur l’instance. L’[essai à destinataires fixes](benchmarks.fr.md) mesure un autre usage où tous les lecteurs restent dans l’anneau.
 
 ## Le travail des trois threads
 
-1. Le producteur écrit chaque octet selon un motif qui dépend de la séquence. Il publie les trames une à une dans un vrai Disruptor LMAX à quatre cases et producteur unique.
+1. Le producteur écrit chaque octet selon un motif qui dépend de la séquence. Il publie les instances une à une dans un vrai Disruptor LMAX à quatre cases et producteur unique.
 2. Le worker de l’anneau transmet une référence à une file bornée distincte. Il lit et vérifie un octet via sa propre référence *après* l’envoi, puis rend son droit et avance. Dans les variantes à copie, il copie toute la charge utile avant l’envoi.
-3. Le thread lent traite les entrées dans l’ordre. Il vérifie la séquence, parcourt tous les octets, compare leur somme à une valeur attendue calculée indépendamment et effectue un travail CPU supplémentaire fixe (`Blackhole.consumeCPU(256)`). Pour la première trame de chaque fenêtre de 16 messages, il attend que le relais ait traité quatre messages suivants. La case initiale a donc déjà été réutilisée avant que la lecture retardée puisse commencer. Chaque JVM vérifie le nombre de ces réutilisations.
+3. Le thread lent traite les entrées dans l’ordre. Il vérifie la séquence, parcourt tous les octets, compare leur somme à une valeur attendue calculée indépendamment et effectue un travail CPU supplémentaire fixe (`Blackhole.consumeCPU(256)`). Pour le premier message de chaque fenêtre de 16 messages, il attend que le relais ait traité quatre messages suivants. La case initiale a donc déjà été réutilisée avant que la lecture retardée puisse commencer. Chaque JVM vérifie le nombre de ces réutilisations.
 4. À la fin de la fenêtre, le producteur attend que les 16 tâches et le relais aient fini. Le débit compte les traitements terminés, avec la même limite de travail en vol pour chaque mode. Ce modèle représente un lecteur CPU actif et un retard borné. Un service d’I/O endormi ou des délais variables correspondraient à une autre charge.
 
 | Mode | Ce que reçoit la tâche lente |
 |---|---|
-| RefTracker | Le tableau d’origine, dans une trame issue d’un stock distinct de seize entrées. Le relais ajoute un droit, le transmet, finit sa propre lecture et rend son droit. Le dernier détenteur remet la trame au stock. |
-| Netty | Même stock et même relais avec un véritable `AbstractReferenceCounted.retain()` et deux `release()`. Le callback réarme le compteur et remet la trame au stock. |
-| Neuf + GC | Une trame et un tableau neufs par publication. Le relais et la tâche lente partagent l’original à travers des références Java ordinaires. |
+| RefTracker | Le tableau d’origine, dans une instance issue d’un stock distinct de seize entrées. Le relais ajoute un droit, le transmet, finit sa propre lecture et rend son droit. Le dernier détenteur remet l’instance au stock. |
+| Netty | Même stock et même relais avec un véritable `AbstractReferenceCounted.retain()` et deux `release()`. Le callback réarme le compteur et remet l’instance au stock. |
+| Neuf + GC | Une instance et un tableau neufs par publication. Le relais et la tâche lente partagent l’original à travers des références Java ordinaires. |
 | Disruptor + copie réutilisée | Quatre tableaux sources dans l’anneau et seize destinations préallouées. Le relais copie avec `System.arraycopy` et transmet la destination à la tâche lente en usage exclusif. |
-| Disruptor + copie neuve | Quatre tableaux sources dans l’anneau. Le relais alloue une trame et un tableau, copie toute la charge utile et laisse le GC récupérer la copie. |
+| Disruptor + copie neuve | Quatre tableaux sources dans l’anneau. Le relais alloue une instance et un tableau, copie toute la charge utile et laisse le GC récupérer la copie. |
 
-Les deux compteurs emploient le même stock `ArrayBlockingQueue`. Les cinq modes emploient la même file de tâches préallouée et le même anneau. Aucune création de Runnable, Future, enveloppe de tâche ou chaîne d’id par envoi. La prise par id reste disponible dans RefTracker. Le relais utilise ici un droit déjà détenu. S’il arrête d’accéder à la trame dès l’envoi, il peut transférer son droit initial et économiser l’ajout. L’essai inclut volontairement une lecture après envoi.
+Les deux compteurs emploient le même stock `ArrayBlockingQueue`. Les cinq modes emploient la même file de tâches préallouée et le même anneau. Aucune création de Runnable, Future, enveloppe de tâche ou chaîne d’id par envoi. La prise par id reste disponible dans RefTracker. Le relais utilise ici un droit déjà détenu. S’il arrête d’accéder à l’instance dès l’envoi, il peut transférer son droit initial et économiser l’ajout. L’essai inclut volontairement une lecture après envoi.
 
 ## Débit des tâches terminées
 
@@ -37,15 +37,15 @@ Si l’on compare les variantes ronde par ronde à 1 Mio, les écarts médians a
 
 ## Octets alloués par message
 
-Octets par traitement terminé, mesurés par le profileur GC de JMH. Les deux variantes qui allouent créent une trame et son tableau à chaque message. Les modes à stock conservent leurs tableaux. Avec de grandes trames, les allocations fixes de la mesure se répartissent sur moins de messages. Une faible valeur non nulle ne signifie donc pas qu’un tableau de données est créé.
+Octets par traitement terminé, mesurés par le profileur GC de JMH. Les deux variantes qui allouent créent une instance et son tableau à chaque message. Les modes à stock conservent leurs tableaux. Avec de grands tableaux, les allocations fixes de la mesure se répartissent sur moins de messages. Une faible valeur non nulle ne signifie donc pas qu’un tableau de données est créé.
 
 {{ALLOC}}
 
-À 1 Mio, le profileur GC de JMH a relevé **0 collecte** avec RefTracker dans chacune des quatre JVM. Avec des trames neuves, il a relevé **58, 58, 59 et 60 collectes**, pour respectivement **27, 23, 26 et 24 ms** de temps de collecte cumulé. Chaque JVM a fourni quatre intervalles de mesure de 300 ms après échauffement. Ces compteurs ne mesurent ni toute la consommation CPU du GC ni la latence individuelle des messages. [Observations brutes du GC](../benchmarks/results-slow/jmh.jsonl.gz)
+À 1 Mio, le profileur GC de JMH a relevé **0 collecte** avec RefTracker dans chacune des quatre JVM. Avec des instances neuves, il a relevé **58, 58, 59 et 60 collectes**, pour respectivement **27, 23, 26 et 24 ms** de temps de collecte cumulé. Chaque JVM a fourni quatre intervalles de mesure de 300 ms après échauffement. Ces compteurs ne mesurent ni toute la consommation CPU du GC ni la latence individuelle des messages. [Observations brutes du GC](../benchmarks/results-slow/jmh.jsonl.gz)
 
 ## Quand G1 suspend un lot
 
-Cet essai utilise la version actuelle du tracker avec le même producteur, le même relais, le même lecteur retardé, les mêmes contrôles et les mêmes lots de 16 trames. Un événement Java Flight Recorder couvre chaque lot depuis l’instant précédant le premier emprunt ou la première allocation jusqu’à la fin des 16 traitements. Les deux variantes ont la même taille de tas G1. Chaque lot porte un index et utilise la même horloge que les événements de pause globale `jdk.GCPhasePause`. Aucune collecte forcée. Chaque JVM s’échauffe pendant 1,5 s, puis mesure 32 768 lots à 1 Kio ou 2 048 lots à 512 Kio. Quatre rondes appariées alternent l’ordre des deux variantes. On teste une petite charge utile et une charge proche du seuil des gros objets de G1, avec des tas de 64 et 256 Mio. Dans les deux configurations, G1 choisit des régions de 1 Mio. Avec son en-tête, un tableau de 512 Kio dépasse la moitié d’une région et suit le chemin d’allocation des gros objets de G1. [Régions et gros objets dans G1](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
+Cet essai utilise la version actuelle du tracker avec le même producteur, le même relais, le même lecteur retardé, les mêmes contrôles et les mêmes lots de 16 messages. Un événement Java Flight Recorder couvre chaque lot depuis l’instant précédant le premier emprunt ou la première allocation jusqu’à la fin des 16 traitements. Les deux variantes ont la même taille de tas G1. Chaque lot porte un index et utilise la même horloge que les événements de pause globale `jdk.GCPhasePause`. Aucune collecte forcée. Chaque JVM s’échauffe pendant 1,5 s, puis mesure 32 768 lots à 1 Kio ou 2 048 lots à 512 Kio. Quatre rondes appariées alternent l’ordre des deux variantes. On teste une petite charge utile et une charge proche du seuil des gros objets de G1, avec des tas de 64 et 256 Mio. Dans les deux configurations, G1 choisit des régions de 1 Mio. Avec son en-tête, un tableau de 512 Kio dépasse la moitié d’une région et suit le chemin d’allocation des gros objets de G1. [Régions et gros objets dans G1](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
 
 {{GC_WINDOWS}}
 
@@ -69,11 +69,11 @@ Pour les variantes mutables, seul le producteur écrit avant la publication via 
 
 ## Une minute de charge continue
 
-Le balayage JMH précédent mesure 1,2 s par JVM. Cela suffit déjà pour observer 47 à 48 collectes sur les grands messages texte produits par `toString()`. L’essai JFR des trames de 512 Kio mesure entre 6,77 et 7,76 s par JVM. Pour examiner la tenue dans le temps, cet essai supplémentaire reprend les deux pipelines, conserve leurs workers et répète les lots de 16 aussi vite que leurs lecteurs les terminent. Chaque JVM s’échauffe 8 s puis tourne **60 s sans interruption**. Six relevés de 10 s donnent l’évolution du débit. Deux JVM par variante, dans un ordre inversé entre les rondes A et B. Même M2, même JDK et même G1. Le tas reste fixé à 64 Mio pour les trames de 512 Kio et à 128 Mio pour les corps texte de 16 384 caractères ASCII.
+Le balayage JMH précédent mesure 1,2 s par JVM. Cela suffit déjà pour observer 47 à 48 collectes sur les grands messages texte produits par `toString()`. L’essai JFR des tableaux de 512 Kio mesure entre 6,77 et 7,76 s par JVM. Pour examiner la tenue dans le temps, cet essai supplémentaire reprend les deux pipelines, conserve leurs workers et répète les lots de 16 aussi vite que leurs lecteurs les terminent. Chaque JVM s’échauffe 8 s puis tourne **60 s sans interruption**. Six relevés de 10 s donnent l’évolution du débit. Deux JVM par variante, dans un ordre inversé entre les rondes A et B. Même M2, même JDK et même G1. Le tas reste fixé à 64 Mio pour les tableaux de 512 Kio et à 128 Mio pour les corps texte de 16 384 caractères ASCII.
 
 {{SUSTAINED}}
 
-Les trames neuves allouent **130 à 132 Gio par minute** dans un tas de 64 Mio. Après les pauses mesurées, G1 indique au plus **14 Mio** occupés. Pour les snapshots texte, il indique au plus **1 Mio** dans le tas de 128 Mio, à la précision du journal. Le chemin texte conserve un débit proche de celui du pool malgré plus de deux mille pauses courtes par minute. Ces observations montrent que les objets temporaires sont récupérés au rythme de cette charge.
+Avec des instances neuves, la JVM alloue **130 à 132 Gio par minute** dans un tas de 64 Mio. Après les pauses mesurées, G1 indique au plus **14 Mio** occupés. Pour les snapshots texte, il indique au plus **1 Mio** dans le tas de 128 Mio, à la précision du journal. Le chemin texte conserve un débit proche de celui du pool malgré plus de deux mille pauses courtes par minute. Ces observations montrent que les objets temporaires sont récupérés au rythme de cette charge.
 
 Les débits A et B comptent les messages entièrement traités pendant chaque minute. Le débit d’allocation est une estimation pour l’ensemble de la JVM (`ThreadMXBean`). Le journal unifié de G1 donne le nombre et la durée des pauses terminées pendant les intervalles mesurés, avec une horloge à la milliseconde. Le pourcentage de pause utilise les 120 s cumulées. Il exclut le travail concurrent du GC. Aucune collecte n’est forcée. La soumission attend la fin de chaque lot, donc le débit d’arrivée s’adapte au pipeline. L’essai mesure la pression d’allocation soutenue à cette concurrence, sans déterminer le débit d’arrivée maximal que G1 pourrait supporter. [48 intervalles de mesure](../benchmarks/results-slow/sustained/intervals.csv) · [Journaux G1](../benchmarks/results-slow/sustained) · [Boucle mesurée](../benchmarks/SustainedGc.java)
 

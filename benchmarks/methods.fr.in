@@ -2,7 +2,7 @@
 
 [English](benchmarks.md) · Français · [API et exemples](../README.fr.md)
 
-Cet essai conserve tous les lecteurs dans l’anneau. Pour une tâche qui lit la trame après le réemploi de sa case d’origine, voir le [benchmark du relais asynchrone](async-handoff.fr.md).
+Cet essai conserve tous les lecteurs dans l’anneau. Pour une tâche qui lit l’instance après le réemploi de sa case d’origine, voir le [benchmark du relais asynchrone](async-handoff.fr.md).
 
 ## Machine et protocole
 
@@ -12,24 +12,24 @@ Cet essai conserve tous les lecteurs dans l’anneau. Pour une tâche qui lit la
 | Runtime | macOS 27.0.1 (26A434), Oracle HotSpot 27.0.1.1+4-22, G1, `-Xms128m -Xmx128m` |
 | Bibliothèques | Disruptor 4.0.0, Netty 4.2.21.Final, Jetty IO 12.0.41, Apache Commons Pool 2.13.1, JMH 1.37 |
 | Débit | 4 JVM indépendantes par taille et par mode, soit 192 JVM. Chacune effectue 4 échauffements puis 5 mesures de 350 ms. Un producteur, trois threads lecteurs de plateforme, attente active et lots de 16. |
-| Mémoire | 3 JVM indépendantes par taille et par mode, soit 192 JVM. Relevé avant emprunt, toutes trames empruntées et après restitution. |
+| Mémoire | 3 JVM indépendantes par taille et par mode, soit 192 JVM. Relevé avant emprunt, quand toutes les instances sont empruntées et après restitution. |
 
 Les campagnes se sont succédé sur le même portable, avec l’ordonnancement normal du système et sans affectation à des cœurs dédiés. Pour chaque taille, l’ordre des modes est inversé entre deux rondes appariées. Les tableaux présentent la médiane des moyennes des JVM. Quatre JVM par mode montrent une partie de la dispersion. Quelques pourcents ne suffisent pas à établir un avantage général. Les fichiers CSV et JMH comprennent aussi les rondes lentes. Les latences extrêmes d’une application demandent une mesure dédiée.
 
 ## Débit
 
-Un véritable anneau Disruptor à producteur unique publie seize références ensemble. Trois consommateurs parcourent chacun tous les octets de chaque trame, dans l’ordre. Le producteur attend que les trois aient fini avant le lot suivant. Chaque JVM vérifie la dernière séquence et compare le total calculé par chaque lecteur à une somme indépendante. Le transport est identique pour les six modes.
+Un véritable anneau Disruptor à producteur unique publie seize références ensemble. Trois consommateurs parcourent chacun tous les octets de chaque instance, dans l’ordre. Le producteur attend que les trois aient fini avant le lot suivant. Chaque JVM vérifie la dernière séquence et compare le total calculé par chaque lecteur à une somme indépendante. Le transport est identique pour les six modes.
 
 | Mode | Travail réalisé sur l’anneau |
 |---|---|
-| Disruptor | Chaque case contient sa trame préallouée. La progression des consommateurs commande son réemploi. |
+| Disruptor | Chaque case contient son instance préallouée. La progression des consommateurs commande son réemploi. |
 | RefTracker | Le producteur ajoute deux droits en une opération. Les trois lecteurs les rendent individuellement. Aucune prise par id dans cette mesure. |
 | synchronized | Mêmes droits, compteur sous un moniteur par objet. La lecture du contenu a lieu hors du moniteur. |
 | Netty | Véritables appels à `AbstractReferenceCounted.retain(2)` et à `release()` dans chacun des trois lecteurs. Le dernier retour réarme le compteur. |
-| Jetty | À chaque publication, acquisition d’un `RetainableByteBuffer` dans un `ArrayByteBufferPool` sur le tas, deux prises supplémentaires, lecture du tableau et trois retours. Ce mode inclut l’emprunt au stock Jetty. Netty et RefTracker conservent la trame attachée à la case dans cet essai. |
-| GC | Une trame et un `byte[]` neufs par publication. Le producteur transmet bien ce même objet aux trois lecteurs, sans comptage. L’ancienne trame peut être collectée après remplacement. |
+| Jetty | À chaque publication, acquisition d’un `RetainableByteBuffer` dans un `ArrayByteBufferPool` sur le tas, deux prises supplémentaires, lecture du tableau et trois retours. Ce mode inclut l’emprunt au stock Jetty. Netty et RefTracker conservent l’instance attachée à la case dans cet essai. |
+| GC | Une instance et un `byte[]` neufs par publication. Le producteur transmet bien ce même objet aux trois lecteurs, sans comptage. L’ancienne instance peut être collectée après remplacement. |
 
-Pour cette diffusion fixe, l’anneau suffit. Le compteur mesure le coût d’un droit individuel même si aucune trame ne quitte l’anneau dans le test. Dans une application où un consommateur avance sa séquence et confie du travail ailleurs, le producteur doit emprunter les trames à un stock indépendant avant de les réutiliser. La séquence de la case protège les consommateurs participant au contrôle de progression.
+Pour cette diffusion fixe, l’anneau suffit. Le compteur mesure le coût d’un droit individuel même si aucune instance ne quitte l’anneau dans le test. Dans une application où un consommateur avance sa séquence et confie du travail ailleurs, le producteur doit emprunter les instances à un stock indépendant avant de les réutiliser. La séquence de la case protège les consommateurs participant au contrôle de progression.
 
 **Millions de messages terminés par seconde**. Un résultat comprend le travail des trois lecteurs. L’inverse du débit donne un coût amorti par message. La latence individuelle est une autre mesure.
 
@@ -49,13 +49,13 @@ Pour cette diffusion fixe, l’anneau suffit. Le compteur mesure le coût d’un
 
 ## Mémoire
 
-Les tailles désignent les octets utiles hors en-têtes. Nous conservons 16 384 trames jusqu’à 4 Kio. Pour 16, 32 et 64 Kio, nous en conservons respectivement 4 096, 2 048 et 1 024. La charge utile vivante est donc plafonnée à **64 Mio** dans le même tas de 128 Mio. À taille donnée, toutes les variantes ont la même population.
+Les tailles désignent les octets utiles hors en-têtes. Nous conservons 16 384 instances jusqu’à 4 Kio. Pour 16, 32 et 64 Kio, nous en conservons respectivement 4 096, 2 048 et 1 024. La charge utile vivante est donc plafonnée à **64 Mio** dans le même tas de 128 Mio. À taille donnée, toutes les variantes ont la même population.
 
 L’essai mémoire s’exécute sans transport ni threads lecteurs. Il échauffe le mode, écarte le stock d’échauffement puis relève le niveau initial. Le processus parent lit la RAM résidente avec `ps`. Trois collectes explicites précèdent chaque relevé. Dans chaque JVM, nous soustrayons du tas occupé sa propre valeur initiale échauffée, avant de prendre la médiane des trois JVM. Le RSS ci-dessous est absolu. Il comprend aussi le runtime, le code, les piles et les pages du tas restées résidentes. La comptabilité de la JVM et la disposition des régions introduisent du bruit, surtout sur les petits écarts. Le débit et la mémoire sont mesurés séparément.
 
-RefTracker, le moniteur et Netty rendent leurs trames au même type de `ArrayBlockingQueue` bornée. Le mode RefTracker + id réussit une prise par id sur chaque trame puis rend ce droit supplémentaire. Les cellules de secours restent disponibles. Jetty utilise son véritable stock de buffers sur le tas, avec une classe de taille exacte. Apache Commons Pool utilise `GenericObjectPool` pour des emprunts exclusifs, avec capacités totale et inactive identiques et JMX désactivé. Disruptor inclut l’anneau préalloué et trois séquences de contrôle. Le témoin GC ne conserve ni stock ni trame après restitution. Le nombre d’objets disponibles est vérifié. Chaque mesure inclut les structures nécessaires au contrat de la solution concernée.
+RefTracker, le moniteur et Netty rendent leurs instances au même type de `ArrayBlockingQueue` bornée. Le mode RefTracker + id réussit une prise par id sur chaque instance puis rend ce droit supplémentaire. Les cellules de secours restent disponibles. Jetty utilise son véritable stock de buffers sur le tas, avec une classe de taille exacte. Apache Commons Pool utilise `GenericObjectPool` pour des emprunts exclusifs, avec capacités totale et inactive identiques et JMX désactivé. Disruptor inclut l’anneau préalloué et trois séquences de contrôle. Le témoin GC ne conserve ni stock ni instance après restitution. Le nombre d’objets disponibles est vérifié. Chaque mesure inclut les structures nécessaires au contrat de la solution concernée.
 
-### Tas vivant supplémentaire quand toutes les trames sont empruntées (Mio)
+### Tas vivant supplémentaire quand toutes les instances sont empruntées (Mio)
 
 {{ACTIVE_HEAP}}
 
@@ -65,9 +65,9 @@ RefTracker, le moniteur et Netty rendent leurs trames au même type de `ArrayBlo
 
 ![Tas après restitution](charts/memory-fr.svg)
 
-Pour 16 384 trames de 64 octets, les données seules représentent 1 Mio. RefTracker conserve environ 2,21 Mio, objets et stock compris. Après utilisation de la prise par id sur chaque trame, il conserve 2,71 Mio, soit près de 32 octets supplémentaires par trame sur cette JVM. Le compteur sous moniteur conserve environ 1,71 Mio. Les trames neuves confiées au GC ramènent le tas près de son niveau initial. Un pool conserve ainsi sa capacité entre deux pointes en échange de moins d’allocations pendant la charge.
+Pour 16 384 instances de 64 octets, les données seules représentent 1 Mio. RefTracker conserve environ 2,21 Mio, objets et stock compris. Après utilisation de la prise par id sur chaque instance, il conserve 2,71 Mio, soit près de 32 octets supplémentaires par instance sur cette JVM. Le compteur sous moniteur conserve environ 1,71 Mio. Les instances neuves confiées au GC ramènent le tas près de son niveau initial. Un pool conserve ainsi sa capacité entre deux pointes en échange de moins d’allocations pendant la charge.
 
-### RSS du processus, toutes les trames empruntées (Mio)
+### RSS du processus, toutes les instances empruntées (Mio)
 
 {{ACTIVE_RSS}}
 
@@ -75,7 +75,7 @@ Pour 16 384 trames de 64 octets, les données seules représentent 1 Mio. RefT
 
 {{IDLE_RSS}}
 
-Avec 16 384 trames neuves de 4 Kio, le RSS du processus GC restait proche de 143 Mio après restitution, alors que le tas vivant était revenu près du niveau initial. La libération des objets et la restitution des pages résidentes au système suivent des rythmes différents.
+Avec 16 384 instances neuves de 4 Kio, le RSS du processus GC restait proche de 143 Mio après restitution, alors que le tas vivant était revenu près du niveau initial. La libération des objets et la restitution des pages résidentes au système suivent des rythmes différents.
 
 ![RAM résidente du processus](charts/rss-fr.svg)
 
@@ -83,7 +83,7 @@ Avec 16 384 trames neuves de 4 Kio, le RSS du processus GC restait proche de 1
 
 ## Autre canal de transmission et original de 2017
 
-Une campagne antérieure utilise son propre stock de seize trames et son canal de diffusion avec un producteur et trois lecteurs. Sur six JVM par configuration, le RefTracker publié a atteint 6,65 M messages/s à 64 octets et 0,406 M/s à 4 Kio. Netty direct a atteint 7,67 et 0,434. L’objet neuf confié au GC a atteint 11,65 et 0,434. L’original de 2017 perdait une trame du stock dans les douze JVM concurrentes. Un moniteur externe autour des restitutions permettait de terminer des cycles valides à 5,37 et 0,396 M/s. Le canal et la synchronisation diffèrent de l’essai sur anneau. Comparer les variantes au sein d’une même campagne. [Protocole](../research/bench/Protocole.txt) · [Mesures](../research/bench/mesures/forks.csv) · [Rejeu du défaut de 2017](../research/original-jdi/rejouer.py)
+Une campagne antérieure utilise son propre stock de seize instances et son canal de diffusion avec un producteur et trois lecteurs. Sur six JVM par configuration, le RefTracker publié a atteint 6,65 M messages/s à 64 octets et 0,406 M/s à 4 Kio. Netty direct a atteint 7,67 et 0,434. L’objet neuf confié au GC a atteint 11,65 et 0,434. L’original de 2017 perdait une instance du stock dans les douze JVM concurrentes. Un moniteur externe autour des restitutions permettait de terminer des cycles valides à 5,37 et 0,396 M/s. Le canal et la synchronisation diffèrent de l’essai sur anneau. Comparer les variantes au sein d’une même campagne. [Protocole](../research/bench/Protocole.txt) · [Mesures](../research/bench/mesures/forks.csv) · [Rejeu du défaut de 2017](../research/original-jdi/rejouer.py)
 
 ## Reproduire
 

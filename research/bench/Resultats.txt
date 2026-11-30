@@ -41,5 +41,5 @@ Différences de débit en pourcentage calculées dans chaque ronde, puis résum�
 GC neuf à 64 octets : 1133 Mio/s alloués, 28,0 collectes et 6,0 ms de temps GC cumulé en médiane par JVM sur cinq itérations de 350 ms.
 GC neuf à 4096 octets : 1705 Mio/s alloués, 40,5 collectes et 9,5 ms de temps GC cumulé en médiane par JVM sur cinq itérations de 350 ms.
 
-Les temps GC proviennent du profil gc de JMH. Ils ne donnent pas de percentile de latence applicative. Les temps du stock, du remplissage, de la publication, du calcul, des rendez-vous et des retours entrent dans le débit. Le mode BARRIERE récupère les 16 trames ensemble, tandis que les modes à compteur peuvent recycler chaque instance séparément. L’expérience NEUF_GC confie uniquement de la mémoire gérée à la JVM.
+Les temps GC proviennent du profil gc de JMH. Ils ne donnent pas de percentile de latence applicative. Les temps du stock, du remplissage, de la publication, du calcul, des rendez-vous et des retours entrent dans le débit. Le mode BARRIERE récupère les 16 instances ensemble, tandis que les modes à compteur peuvent recycler chaque instance séparément. L’expérience NEUF_GC confie uniquement de la mémoire gérée à la JVM.
 Méthode et commandes de reproduction dans Protocole.txt ; sources et observations de toutes les JVM dans les deux dossiers de mesures.

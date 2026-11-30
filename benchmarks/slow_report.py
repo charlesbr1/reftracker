@@ -148,8 +148,8 @@ def allocation_tables(lang):
     def typical(rows, field):
         return median(float(row[field]) for row in rows)
 
-    g = ["| Trame | Tas | Mode | Messages/s | p99 du lot (ms) | Lots avec pause | Temps écoulé en pause¹ |" if fr else
-         "| Frame | Heap | Mode | Messages/s | Batch p99 (ms) | Batches with a pause | Elapsed time in pauses¹ |",
+    g = ["| Charge utile | Tas | Mode | Messages/s | p99 du lot (ms) | Lots avec pause | Temps écoulé en pause¹ |" if fr else
+         "| Payload | Heap | Mode | Messages/s | Batch p99 (ms) | Batches with a pause | Elapsed time in pauses¹ |",
          "|---|---:|---|---:|---:|---:|---:|"]
     for size in (1024, 524288):
         for heap in (64, 256):
@@ -186,8 +186,8 @@ def sustained_table(lang):
     table = ["| Chemin mesuré | Messages/s (A / B) | Allocation (Mio/s) | Pauses G1 (A / B) | Temps en pause | Full GC |" if fr else
              "| Measured path | Messages/s (A / B) | Allocation (MiB/s) | G1 pauses (A / B) | Time paused | Full GC |",
              "|---|---:|---:|---:|---:|---:|"]
-    modes = (("tracked", "Trames · RefTracker" if fr else "Frames · RefTracker"),
-             ("gc", "Trames neuves" if fr else "Fresh frames"),
+    modes = (("tracked", "Instances · RefTracker" if fr else "Instances · RefTracker"),
+             ("gc", "Instances neuves" if fr else "Fresh instances"),
              ("pooledBuilder", "Texte · RefTracker" if fr else "Text · RefTracker"),
              ("scratchString", "Builder local → String" if fr else "Local builder → String"))
     assert len(intervals) == 48

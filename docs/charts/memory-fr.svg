@@ -1108,7 +1108,7 @@ z
    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #47616b" x="22.0896" y="64.85184" transform="rotate(-0 22.0896 64.85184)">Mio au-dessus du tas de départ · après collecte complète</text>
   </g>
   <g id="text_83">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #47616b" x="22.0896" y="374.2992" transform="rotate(-0 22.0896 374.2992)">16 384 trames jusqu’à 4 Kio, puis 4 096 / 2 048 / 1 024. Plus foncé = plus de mémoire dans la colonne.</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #47616b" x="22.0896" y="374.2992" transform="rotate(-0 22.0896 374.2992)">16 384 instances jusqu’à 4 Kio, puis 4 096 / 2 048 / 1 024. Plus foncé = plus de mémoire dans la colonne.</text>
   </g>
  </g>
  <defs>

@@ -580,7 +580,7 @@ L 737.642045 270.17561
    <text style="font-weight: 700; font-size: 19px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #162e39" x="22.9392" y="23.4" transform="rotate(-0 22.9392 23.4)">RAM résidente de la JVM</text>
   </g>
   <g id="text_30">
-   <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #47616b" x="22.9392" y="49.32" transform="rotate(-0 22.9392 49.32)">16 384 trames · médiane de trois JVM · RSS du processus entier</text>
+   <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #47616b" x="22.9392" y="49.32" transform="rotate(-0 22.9392 49.32)">16 384 instances · médiane de trois JVM · RSS du processus entier</text>
   </g>
   <g id="text_31">
    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #147d77" x="135.936" y="332.28" transform="rotate(-0 135.936 332.28)">●   En cours</text>

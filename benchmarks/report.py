@@ -139,8 +139,8 @@ def rss_plot(mem,lang):
         ax.set_xlabel("Mio" if fr else "MiB",color=MUTED)
     axes[0].set_yticks(list(range(len(MEM_MODES))),[NAMES[m] for m in reversed(MEM_MODES)])
     fig.text(.027,.935,"RAM résidente de la JVM" if fr else "Resident memory of the JVM",fontsize=19,fontweight="bold",color=INK)
-    fig.text(.027,.863,("16 384 trames · médiane de trois JVM · RSS du processus entier" if fr else
-                        "16,384 frames · median of three JVMs · absolute RSS for the whole process"),fontsize=10,color=MUTED)
+    fig.text(.027,.863,("16 384 instances · médiane de trois JVM · RSS du processus entier" if fr else
+                        "16,384 instances · median of three JVMs · absolute RSS for the whole process"),fontsize=10,color=MUTED)
     fig.text(.16,.077,"●   En cours" if fr else "●   Checked out",color="#147d77",fontsize=10)
     fig.text(.39,.077,"◆   Après restitution" if fr else "◆   After return",color="#a75026",fontsize=10)
     save(fig,"rss",lang)
@@ -167,8 +167,8 @@ def main():
         matrix(heap,MEM_MODES,lang,"memory","Tas conservé après restitution" if fr else "Heap retained after all returns",
                "Mio au-dessus du tas de départ · après collecte complète" if fr else
                "MiB above the warmed baseline · after full GC",
-               "16 384 trames jusqu’à 4 Kio, puis 4 096 / 2 048 / 1 024. Plus foncé = plus de mémoire dans la colonne." if fr else
-               "16,384 frames through 4 KiB, then 4,096 / 2,048 / 1,024. Darker cells use more heap within that size.",
+               "16 384 instances jusqu’à 4 Kio, puis 4 096 / 2 048 / 1 024. Plus foncé = plus de mémoire dans la colonne." if fr else
+               "16,384 instances through 4 KiB, then 4,096 / 2,048 / 1,024. Darker cells use more heap within that size.",
                lambda m,s:heap[m,s]/max(heap[k,s] for k in MEM_MODES),lambda v:2)
         rss_plot(mem,lang)
         template=(BENCH/("methods.fr.in" if fr else "methods.en.in")).read_text()

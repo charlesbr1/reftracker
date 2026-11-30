@@ -189,6 +189,83 @@ theorem dispatch_origin (id : Nat) (pre post : List Event)
     rw [before]; exact List.mem_map.mpr ⟨r,mem,rfl⟩
   exact ⟨r,(List.mem_filter.mp inSlice).1,who ▸ election⟩
 
+/-- A path index refers to the inventory replayed from the actual class file.
+    Frame observations include the raw snapshot, CAS and subtraction values. -/
+structure Descriptor where
+  parent : Nat
+  child : Nat
+  holder : Nat
+  seen : Inputs
+
+private instance (v : Inputs) (f : Form) : Decidable (obeys v f) := by
+  cases f <;> unfold obeys <;> infer_instance
+
+/-- Check the parent branch against its child and validate all branch operands
+    before admitting this frame. No proof about the checkout is supplied. -/
+private def frame (id : Nat) (d : Descriptor) : Option Call :=
+  if outer : d.parent < releasePaths.length then
+    if inner : d.child < retirePaths.length then
+      let p := releasePaths.get ⟨_,outer⟩
+      let q := retirePaths.get ⟨_,inner⟩
+      if returns : parentTrue p = Contracts.wins q then
+        if branches : obeys d.seen (form q) then
+          some ⟨p,q,d.holder,id,d.seen,List.get_mem _ _ outer,List.get_mem _ _ inner,returns,branches⟩
+        else none
+      else none
+    else none
+  else none
+
+private theorem frame_id {id d c} (got : frame id d = some c) : c.id = id := by
+  unfold frame at got
+  simp only [] at got
+  repeat' split at got
+  all_goals first | contradiction | cases Option.some.inj got; rfl
+
+private theorem work {e : Event} (kind : callOf e = none) : ∃ r, e = .instruction r ∧ Work r.op := by
+  cases e with
+  | callback => contradiction
+  | instruction r =>
+    refine ⟨r,rfl,?_⟩
+    cases op : r.op with
+    | handoff => exact .handoff _ _
+    | skip => exact .skip
+    | retain =>
+      exact .retain _ _ (ownedPaths.get ⟨0,by decide⟩) (List.get_mem _ _ _) (by decide)
+    | probe =>
+      exact .probe _ (probePaths.get ⟨5,by decide⟩) (List.get_mem _ _ _) (by decide)
+    | rearm =>
+      exact .rearm (retirePaths.get ⟨1,by decide⟩) (List.get_mem _ _ _) (by decide)
+    | _ => simp [callOf,op] at kind
+
+private def agrees (finished : Bool) (actual : List Event) (c : Call) :=
+  if finished then decide (actual = events c) else decide (actual = (events c).take actual.length)
+
+/-- Compare the observed per-invocation slices with the compiled paths. A paused
+    invocation may end anywhere. In complete mode every slice must reach its end. -/
+def check (finished : Bool) (frames : Nat → Option Descriptor) (log : List Event) : Bool :=
+  log.all fun e => match callOf e with
+    | none => true
+    | some id => ((frames id).bind (frame id)).any (agrees finished (strand id log))
+
+theorem checked {finished frames log} (ok : check finished frames log = true) :
+    Matches (fun c xs => if finished then xs = events c else ∃ n, xs = (events c).take n) log := by
+  refine ⟨fun _ _ => work,?_⟩
+  intro id seen
+  obtain ⟨e,mem,tag⟩ := seen
+  have test := List.all_eq_true.mp ok e mem
+  simp only [tag] at test
+  cases d : frames id with
+  | none => simp [d,Option.any] at test
+  | some desc =>
+    cases f : frame id desc with
+    | none => simp [d,f,Option.any] at test
+    | some c =>
+      refine ⟨c,frame_id f,?_⟩
+      cases finished with
+      | true => simpa [d,f,Option.any,agrees] using test
+      | false => exact ⟨_,by simpa [d,f,Option.any,agrees] using test⟩
+
+
 #print axioms dispatch_origin
 
 #print axioms callbacks

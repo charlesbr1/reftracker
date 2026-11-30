@@ -6,6 +6,7 @@ open CheckoutRights JavaReturns
 inductive Event where
   | instruction (r : Row)
   | callback (call : Nat)
+  deriving DecidableEq
 
 def Event.bytecode : Event → List Row
   | .instruction r => [r] | .callback _ => []

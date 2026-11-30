@@ -23,6 +23,7 @@ inductive Op where
   | zeroCAS (call : Nat)
   | shortcut (holder call : Nat)
   | rearm | skip
+  deriving DecidableEq
 
 def initial (root : Nat) : Book := ⟨[root],[],[],false⟩
 
@@ -183,6 +184,7 @@ theorem preserves {keyed b w a} (h : Good keyed b w) (ok : permits keyed b w a) 
 structure Row where
   op : Op
   before : Nat
+  deriving DecidableEq
 
 def elected (r : Row) : List Nat := match r.op with
   | .fast _ call seen => if r.before = seen ∧ seen = 2 then [call] else []

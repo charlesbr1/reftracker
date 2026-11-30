@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CYCLES = report.Column(('Returns/s', 'Restitutions/s'), 0, True)
 BYTES_OP = report.Column(('Allocated B/op', 'Octets alloués/opération'), 3)
 LABELS = {
-    'baseline': ('Previous RefTracker', 'RefTracker précédent'),
-    'sole-fused': ('RefTracker 0.9 fast path', 'RefTracker 0.9 optimisé'),
+    'baseline': ('CAS return control', 'Témoin avec CAS'),
+    'sole-fused': ('RefTracker 0.9', 'RefTracker 0.9'),
     'arrayBlockingQueue': ('ArrayBlockingQueue', 'ArrayBlockingQueue'),
     'mpsc': ('JCTools MpscArrayQueue', 'JCTools MpscArrayQueue'),
     'bitmap': ('Shared bitmap', 'Masque de bits partagé'),
@@ -100,7 +100,7 @@ def experiments(include_parity=False, include_minimal_transport=False, include_r
     directory = 'core'
     rounds = range(1, 4)
     yield Experiment(
-        directory, 'pool-core-cycles', ('Repeated returns with one holder', 'Restitutions répétées avec un seul détenteur'),
+        directory, 'pool-core-cycles', ('Returning a right', 'Restitution d’un droit'),
         ('One JMH thread repeatedly returns the only right. In the text case it sets a text ID before every return. '
          'Each score covers the measured loop on an already allocated instance.',
          'Un thread JMH rend plusieurs fois le seul droit. Dans le cas avec texte, il définit un identifiant avant chaque retour. '
@@ -428,7 +428,7 @@ def run(path, case):
     return Run(score, allocation['score'], record['jmhVersion'], record['vmVersion'])
 
 
-def load(root):
+def load(root, only=None):
     sections = []
     versions = set()
     expected = {}
@@ -440,6 +440,8 @@ def load(root):
                                   include_ring_producers=(root / 'ring-producers').is_dir(),
                                   include_large_stock=(root / 'large-stock').is_dir(),
                                   include_checkout_policy=(root / 'checkout-policy').is_dir()):
+        if only is not None and experiment.directory not in only:
+            continue
         directory = root / experiment.directory
         files = expected.setdefault(directory, set())
         panels = []

@@ -235,6 +235,6 @@ sh scripts/check.sh
 
 Pour générer la documentation HTML de l’API, exécuter `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-Lean rejoue le bytecode compilé et vérifie les id, le partage par lots, les branches du dernier retour et les bornes sur les opérations atomiques. Lean vérifie le crédit retardé sur une cellule réutilisée et la génération d’un retour retardé, sous les hypothèses de correspondance entre l’exécution et les historiques du modèle. La preuve globale selon le modèle mémoire Java reste ouverte. [Preuves sur le bytecode et portée](research/bridge/README.md#du-tracker-compilé-à-lean) · [Preuves et vérifications](docs/verification.md)
+Lean rejoue les 32 méthodes concrètes et constructeurs, adaptateurs du pool compris. Il reconstruit ensemble les valeurs des compteurs, des id, des sondes et des cellules à partir d’une trace finie de synchronisation. Il vérifie la cellule ciblée par un crédit ou un retour retardé et couvre le raccourci du dernier propriétaire. Pour une même cellule, la preuve de génération suppose encore une correspondance fidèle entre les appels, les transferts de droits et les étapes du modèle. [Preuves sur le bytecode et portée](research/bridge/README.md#du-tracker-compilé-à-lean) · [Vérification](docs/verification.md)
 
 [Licence MIT](LICENSE)

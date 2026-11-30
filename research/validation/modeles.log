@@ -3,7 +3,6 @@
 'PhysicalPins.unpin' depends on axioms: [propext, Classical.choice, Quot.sound]
 'PhysicalPins.mark' depends on axioms: [propext, Classical.choice, Quot.sound]
 'PhysicalPins.zero_test' depends on axioms: [propext, Classical.choice, Quot.sound]
-'WeakAdmission.cardinality' depends on axioms: [propext, Classical.choice, Quot.sound]
 'WeakAdmission.invariant' depends on axioms: [propext, Classical.choice, Quot.sound]
 'WeakAdmission.active_credit_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'WeakAdmission.closed_word' depends on axioms: [propext, Classical.choice, Quot.sound]

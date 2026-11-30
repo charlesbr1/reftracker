@@ -137,6 +137,11 @@ def paths(code, locals_, handlers=""):
                 ('acquireReference',f'({STRING})Z'): (1,'acquireText',True),
                 ('acquireReference','(J)Z'): (1,'acquireLong',True),
                 ('useAcquired',f'({ROOT}{CONSUMER})Z'): (2,'use',True),
+                ('java/util/concurrent/BlockingQueue.take','()Ljava/lang/Object;'): (0,'take',True),
+                ('java/util/Queue.remove','()Ljava/lang/Object;'): (0,'remove',True),
+                ('java/util/Queue.poll','()Ljava/lang/Object;'): (0,'poll',True),
+                ('java/util/function/Supplier.get','()Ljava/lang/Object;'): (0,'allocate',True),
+                ('reftracker/RefTracker.borrowAcquired',f'({ROOT}){BORROW}'): (1,'borrow',True),
                 ('borrowAcquired',f'({ROOT}){BORROW}'): (1,'borrow',True),
                 ('requireUnsetId','()V'): (0,'ensureUnset',False),
                 ('tryRetire','()Z'): (0, 'retire', True),
@@ -163,7 +168,7 @@ def paths(code, locals_, handlers=""):
             args = [stack.pop() for _ in range(n + (op != "invokestatic"))][::-1]
             value = record(name, *args)
             # Arbitrary application actions and recycle callbacks can throw any Throwable.
-            if name in ('accept','release','cleanup','suppress','recycle'):
+            if name in ('accept','release','cleanup','suppress','recycle','take','remove','poll','allocate'):
                 yield from throwing('java/lang/Throwable')
             elif name == 'prepare':
                 yield from throwing('java/lang/Error')
@@ -176,8 +181,8 @@ def paths(code, locals_, handlers=""):
             stack.append(term(op, stack.pop(), right))
         elif op == 'i2l':
             stack.append(term(op, stack.pop()))
-        elif op == 'checkcast' and symbol == 'class java/lang/String':
-            stack.append(record('cast String',stack.pop()))
+        elif op == 'checkcast' and symbol in ('class java/lang/String','class reftracker/RefTracker'):
+            stack.append(record('cast '+symbol.split('/')[-1],stack.pop()))
         elif op == 'pop':
             stack.pop()
         elif op == 'new' and symbol == 'class '+CELL:
@@ -241,8 +246,13 @@ def main():
     if not __debug__:
         raise RuntimeError('Checks require Python assertions enabled')
     javap, classes, out = sys.argv[1:]
+    expected = {f'reftracker/{name}.class' for name in ('RefTracker', 'RefTracker$Cell', 'RefTracker$Borrow', 'PoolCheckout')}
+    emitted = {f.relative_to(classes).as_posix() for f in Path(classes).rglob('*.class')}
+    if emitted != expected:
+        raise ValueError(f'Unclassified production class inventory: {sorted(emitted ^ expected)}')
     tracker = disassemble(javap,classes,'reftracker.RefTracker')
     cell = disassemble(javap,classes,'reftracker.RefTracker$Cell')
+    pool = disassemble(javap,classes,'reftracker.PoolCheckout')
     borrow = disassemble(javap, classes, 'reftracker.RefTracker$Borrow')
     if 'private volatile java.lang.Thread owner;' not in borrow:
         raise ValueError('Borrow.owner must be volatile')
@@ -279,6 +289,15 @@ def main():
     result = ['import Trace', 'import CheckoutKey', 'namespace RefTracker.Bridge']
     seen = set()
     for name, sig, desc, loc in [
+        ('poolInit','private reftracker.PoolCheckout()','()V',{0:'this'}),
+        ('poolScoped','public static <T extends reftracker.RefTracker> reftracker.RefTracker$Borrow<T> scoped(T)',
+         f'({ROOT}){BORROW}',{0:'owned'}),
+        ('poolWait','public static <T> T takeOrWait(java.util.concurrent.BlockingQueue<? extends T>) throws java.lang.InterruptedException',
+         '(Ljava/util/concurrent/BlockingQueue;)Ljava/lang/Object;',{0:'stock'}),
+        ('poolThrow','public static <T> T takeOrThrow(java.util.Queue<? extends T>)',
+         '(Ljava/util/Queue;)Ljava/lang/Object;',{0:'stock'}),
+        ('poolAllocate','public static <T> T takeOrAllocate(java.util.Queue<? extends T>, java.util.function.Supplier<? extends T>)',
+         '(Ljava/util/Queue;Ljava/util/function/Supplier;)Ljava/lang/Object;',{0:'stock',1:'allocator'}),
         ('initTracker','protected reftracker.RefTracker()','()V',{0:'this'}),
         ('initCell','private reftracker.RefTracker$Cell()','()V',{0:'this'}),
         ('admit','private boolean admitProbe()','()Z',{0:'this'}),
@@ -311,7 +330,7 @@ def main():
         ('setText','protected final void setCheckoutId(java.lang.String)',f'({STRING})V',{0:'this',1:'text'}),
         ('setLong','protected final void setCheckoutId(long)','(J)V',{0:'this',1:'number'}),
         ('ensureUnset','private void requireUnsetId()','()V',{0:'this'})]:
-        owner = (cell if name in ("initCell","prepare","admit") else
+        owner = (pool if name.startswith("pool") else cell if name in ("initCell","prepare","admit") else
                  borrow if name in ("getBorrow","closeBorrow","initBorrow") else tracker)
         seen.add((owner,sig,desc))
         code, handlers = method(owner,sig,desc)
@@ -340,7 +359,7 @@ def main():
             result.extend(function(name, traces))
         print(f'{name}: {len(traces)} forward paths')
     # A new concrete method cannot silently fall outside the inventory.
-    for owner in (tracker, cell, borrow):
+    for owner in (tracker, cell, borrow, pool):
         for sig, desc in re.findall(r'^  ([^\n]+);\n    descriptor: (\S+)\n    Code:', owner, re.M):
             if (owner,sig,desc) not in seen and not (owner == cell and sig == 'static {}'):
                 raise ValueError(f'Unclassified method: {sig} {desc}')

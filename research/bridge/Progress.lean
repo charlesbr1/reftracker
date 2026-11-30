@@ -9,6 +9,11 @@ structure Method where
   paths : List Path
 
 def library : String → Option Method
+  | "poolInit" => some ⟨0,0,poolInitPaths⟩
+  | "poolScoped" => some ⟨4,3,poolScopedPaths⟩
+  | "poolWait" => some ⟨0,0,poolWaitPaths⟩
+  | "poolThrow" => some ⟨0,0,poolThrowPaths⟩
+  | "poolAllocate" => some ⟨0,0,poolAllocatePaths⟩
   | "init Cell" => some ⟨0,0,initCellPaths⟩
   | "init Borrow" => some ⟨0,0,initBorrowPaths⟩
   | "initTracker" => some ⟨1,0,initTrackerPaths⟩
@@ -57,7 +62,7 @@ private def checked (m : Method) := m.paths.all fun p =>
   decide (weight p ≤ m.budget) && p.all (fun e =>
     (library (kind e.2)).elim true (fun child => decide (child.rank < m.rank)))
 
-def audited := ["init Cell","init Borrow","initTracker","ensureUnset","setText","setLong",
+def audited := ["poolInit","poolScoped","poolWait","poolThrow","poolAllocate","init Cell","init Borrow","initTracker","ensureUnset","setText","setLong",
   "matches","admit","prepare","acquire","acquireText","acquireLong","retainMany","retainOne",
   "retire","release","releaseText","releaseLong","cleanup","use","borrow","getBorrow",
   "closeBorrow","tryUseText","tryUseLong","tryBorrowText","tryBorrowLong"]

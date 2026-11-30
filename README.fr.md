@@ -12,8 +12,6 @@ RefTracker permet de gérer un **pool d’instances réutilisables** partagées 
 
 ## Performances sur Mac mini M4
 
-Le dernier retour sans identifiant atteint **521 millions de restitutions/s**, contre **233 millions** dans le même microbench à un seul détenteur. Dans le test de transfert à 64 octets, l’écart apparié médian est de **+22 % avec trois pipelines** et de **−29 % avec un seul**.
-
 | Un producteur, trois lecteurs fixes | RefTracker | Comparaisons mesurées |
 |---|---:|---|
 | 64 o par message | **5,97 M messages/s** | Disruptor seul 13,43 M/s · instances neuves + GC 11,98 M/s · Netty 6,67 M/s |
@@ -21,7 +19,7 @@ Le dernier retour sans identifiant atteint **521 millions de restitutions/s**, c
 
 En transfert asynchrone à **1 Mio**, le lecteur travaille après le réemploi de sa case. RefTracker atteint **3 080 messages/s**, Netty **3 080** et les instances neuves **2 992**. L’allocation mesurée est de **23 o/message** avec RefTracker et de **1 048 639 o/message** avec les instances neuves.
 
-![Débit des pipelines à 64 octets et de la diffusion à neuf lecteurs fixes](docs/charts/m4-pool-core-pipelines-fr.svg)
+![Débit par charge utile avec un producteur et trois lecteurs fixes](docs/charts/m4-fanout-throughput-fr.svg)
 
 RefTracker sert quand plusieurs workers partagent une charge utile et terminent à des moments différents. Le worker lent garde son droit sur l’instance pendant que le producteur en réutilise d’autres. Dans l’exemple, le `try-with-resources` rend chaque droit même si un calcul échoue. [Tous les résultats M4](docs/benchmarks-m4.fr.md) · [Comparatifs du pool et des transports](docs/benchmarks-m4-pool.fr.md) · [Mémoire](docs/footprint.fr.md)
 
@@ -227,7 +225,7 @@ java -ea -cp build/spsc-example:target/reftracker-0.9.0.jar SpscWorkerHandoff
 
 ### Suite de vérification
 
-Le script vérifie la Javadoc, l’exemple, la compatibilité binaire d’un ancien client texte et les entrelacements concurrents sur la classe publiée. Définir `JAVA_HOME` vers un JDK complet et installer Python 3.9+.
+Le script vérifie la Javadoc, les exemples et les entrelacements concurrents sur la classe publiée. Définir `JAVA_HOME` vers un JDK complet et installer Python 3.9+.
 
 ```sh
 sh scripts/check.sh

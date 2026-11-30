@@ -1,39 +1,27 @@
-# Checkout ids
+# Checkout IDs
 
 English · [Français](#identifiants-demprunt)
 
-The public API accepts a `String` or a primitive `long` for checked acquisition. Each lookup uses the original typed id, so no decimal conversion, boxing or application-defined comparison is necessary. Passing or sharing an already-owned instance needs no id.
+The public API accepts a `String` or a primitive `long` for checked acquisition. A numeric lookup compares the primitive value directly. Passing or sharing an already-owned instance needs no ID.
 
 ## Cost of a successful lookup
 
-Each JMH reader acquires and returns a right on the same live checkout. An initial right stays held throughout the trial. The id represents an 18-digit number. The string and primitive cases all call the public tracker. The boxed comparison uses a benchmark-only copy of the earlier string-only implementation specialized for `Long`. The test excludes key publication, final recycling, stale lookups, queues and application work.
+Each JMH reader acquires and returns a right on the same live checkout. The fixture publishes the ID before timing and keeps an initial right until teardown. The ID represents an 18-digit number. The public API measurements cover a reused string, an equal string with separate backing storage, a decimal string formatted at each call, and a primitive `long`.
 
-| Query representation | 1 reader, M pairs/s | 3 readers, total M pairs/s | Allocated B/pair, 1 reader |
-|---|---:|---:|---:|
-| Existing string, same reference | 59.8 | 14.8 | <0.01 |
-| Existing equal string, separate backing array | 58.1 | 15.2 | <0.01 |
-| Format the number for each call | 40.4 | 12.6 | 32.0 |
-| Primitive `long` | 60.2 | 15.3 | <0.01 |
-| Boxed `Long` (experimental baseline) | 60.0 | 15.2 | <0.01 |
-
-MacBook Air M2, 4 performance and 4 efficiency cores, 16 GiB, macOS arm64, HotSpot 27.0.1.1, G1 with a 128 MiB fixed heap, JMH 1.37. Median of four fork means per cell, three 250 ms warmups and four 300 ms measurements per fork. Decimal formatting also allocated about 32 B/pair at three readers. Profiling includes amortized harness activity. The lookup-side temporary box had no measurable per-call allocation here. The stored box was created at setup. [All 40 current forks](public-api.csv) · [Original prototype measurements](forks.csv) · [Benchmark](CheckoutIds.java)
+The Mac mini M4 results report aggregate pairs per second and allocated bytes per pair with one or three readers. Each case uses four independent JVMs, a fixed 128 MiB G1 heap, three 250 ms warmups and four 300 ms measurements per fork. Reported allocation includes amortized JMH activity. [M4 results and raw data](../../docs/benchmarks-m4.md#checkout-id-lookup) · [JMH fixture](CheckoutIds.java)
 
 ## Key equality and reuse
 
 The overloads use the same pin, validation and return protocol. Numeric equality is a primitive comparison. Text equality uses the final JDK class `String`. An arbitrary user-supplied `equals` could block or reenter the tracker during validation. The API keeps that critical region free of user code.
 
-The public implementation adds a primitive `long` and a boolean to each tracker. A separate presence bit for the value zero lets idle instances reject every key and allows every signed 64-bit value. Retirement invalidates the key before rearming or handing the object back. A query that passes the first id check rechecks the same volatile field under its pin before adding a right. Keep checkout keys distinct on an instance as long as delayed requests might still arrive, including across counter wraparound. [Verification](../../docs/verification.md)
+The tracker stores a primitive `long` and a separate presence bit for zero. This lets idle instances reject every key and admits every signed 64-bit value. Retirement invalidates the key before rearming or handing the object back. A query that passes the first ID check rechecks the same volatile field under its pin before adding a right. Keep checkout keys distinct on an instance as long as delayed requests might still arrive, including across counter wraparound. [Verification](../../docs/verification.md)
 
 ## Identifiants d’emprunt
 
-L’API accepte une `String` ou un `long` primitif. Une clé numérique utilise une égalité primitive, sans boxing ni conversion en texte. Une clé textuelle est comparée par `String.equals`. L’application ne peut pas fournir de comparateur. Aucun id n’est nécessaire pour transmettre un droit déjà détenu.
+L’API accepte une `String` ou un `long` primitif. Une prise par identifiant numérique compare directement la valeur primitive. Une prise par identifiant texte utilise `String.equals`. Un droit déjà détenu se transmet directement.
 
-Le tableau donne le débit agrégé des paires prise/restitution sur le même emprunt. Chaque cellule est la médiane de quatre JVM. Les variantes texte et primitive utilisent la classe publiée. La variante `Long` sert de témoin expérimental. La création de l’emprunt et son recyclage final sont en dehors de la mesure. Convertir le nombre décimal à chaque prise alloue ici environ 32 octets. La bibliothèque accepte tous les `long`, y compris zéro et les deux bornes signées. Elle invalide la clé avant de recycler l’instance.
+Chaque lecteur JMH prend et rend un droit sur le même emprunt. Le banc publie l’identifiant avant la mesure et conserve le droit initial jusqu’à la fin de l’essai. Les cas étudiés dans l’API publique utilisent une chaîne réutilisée, une chaîne de contenu égal avec son propre stockage, une conversion décimale à chaque appel ou un `long` primitif.
 
-## Reproduce / Reproduire
+Les résultats sur Mac mini M4 donnent le débit total des paires prise et restitution ainsi que les octets alloués par paire, avec un ou trois lecteurs. Chaque cas utilise quatre JVM indépendantes, un tas G1 fixe de 128 Mio, trois échauffements de 250 ms et quatre mesures de 300 ms par JVM. L’allocation mesurée inclut l’activité amortie de JMH. [Résultats M4 et données brutes](../../docs/benchmarks-m4.fr.md#recherche-par-identifiant-demprunt) · [Banc JMH](CheckoutIds.java)
 
-From the repository root, with `JAVA_HOME` set to a full JDK and a fresh output path:
-
-```sh
-python3 research/checkout-ids/measure.py --deps build/deps --out build/checkout-ids.csv
-```
+Le tracker accepte tous les `long` signés. Un indicateur distinct représente la présence de zéro pour qu’une instance inactive refuse toute clé. La restitution finale invalide la clé avant le réemploi. Une demande dont le premier contrôle réussit relit le même champ volatile sous la protection de sa sonde avant de prendre un droit. Choisir des clés distinctes tant qu’une demande retardée peut encore viser un emprunt. [Vérification](../../docs/verification.md)

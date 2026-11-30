@@ -2,39 +2,7 @@
 
 English · [Français](benchmarks-m4-pool.fr.md) · [Full M4 campaign](benchmarks-m4.md)
 
-These focused comparisons use 190 independent JVMs, JMH 1.37 and HotSpot 27.0.1.1+4-22. Each scenario is ordered by its unrounded throughput median. The paired change is calculated within each round, relative to each experiment’s control. The range records the smallest and largest paired changes. Three independent pipelines use nine active application threads and three separate stocks. Close results can change order between rounds.
-
-## Returning a right
-
-One JMH thread repeatedly returns the only right. In the text case it sets a text ID before every return. Each score covers the measured loop on an already allocated instance.
-
-![Returning a right](charts/m4-pool-core-cycles-en.svg)
-
-| Scenario | Rank | Mode | Returns/s | Observed range | Allocated B/op | Paired change % | Paired range % |
-|---|---|---|---|---|---|---|---|
-| Without an ID | 1 | **RefTracker 0.9** | **521,218,118** | **519,044,169 – 521,973,157** | **<0.001** | **+123.7** | **+123.3 – +124.1** |
-| Without an ID | 2 | CAS return control | 232,931,118 | 232,481,379 – 232,981,474 | <0.001 | 0.0 | 0.0 – 0.0 |
-| With a text ID | 1 | **RefTracker 0.9** | **246,865,579** | **239,841,371 – 248,635,774** | **<0.001** | **+6.6** | **+5.7 – +9.1** |
-| With a text ID | 2 | CAS return control | 227,987,745 | 226,938,906 – 231,572,571 | <0.001 | 0.0 | 0.0 – 0.0 |
-
-[Raw JMH data](../benchmarks/results-m4/supplements/core)
-
-## Return path with concurrent workers
-
-Each asynchronous pipeline uses ArrayBlockingQueue as its stock and shares 64 B instances without IDs. The fixed fan-out has one producer and nine readers. Each row measures completed messages.
-
-![Return path with concurrent workers](charts/m4-pool-core-pipelines-en.svg)
-
-| Scenario | Rank | Mode | Messages/s | Observed range | Allocated B/op | Paired change % | Paired range % |
-|---|---|---|---|---|---|---|---|
-| 64 B · 1 pipeline | 1 | CAS return control | 1,784,889 | 1,745,391 – 1,799,645 | 0.076 | 0.0 | 0.0 – 0.0 |
-| 64 B · 1 pipeline | 2 | **RefTracker 0.9** | **1,282,591** | **1,206,101 – 1,389,306** | **0.417** | **-28.7** | **-32.4 – -20.4** |
-| 64 B · 3 pipelines | 1 | **RefTracker 0.9** | **1,729,175** | **1,547,696 – 1,842,756** | **1.156** | **+21.6** | **+14.7 – +31.7** |
-| 64 B · 3 pipelines | 2 | CAS return control | 1,399,215 | 1,349,667 – 1,421,931 | 0.982 | 0.0 | 0.0 – 0.0 |
-| 64 B · nine readers | 1 | CAS return control | 2,245,999 | 2,023,192 – 2,264,363 | 0.024 | 0.0 | 0.0 – 0.0 |
-| 64 B · nine readers | 2 | **RefTracker 0.9** | **2,195,144** | **2,164,381 – 2,202,443** | **0.023** | **-2.3** | **-2.7 – +7.0** |
-
-[Raw JMH data](../benchmarks/results-m4/supplements/core)
+These focused comparisons use 160 independent JVMs, JMH 1.37 and HotSpot 27.0.1.1+4-22. Each scenario is ordered by its unrounded throughput median. The paired change is calculated within each round, relative to each experiment’s control. The range records the smallest and largest paired changes. Three independent pipelines use nine active application threads and three separate stocks. Close results can change order between rounds.
 
 ## Up to one million instances
 

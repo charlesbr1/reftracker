@@ -15,12 +15,12 @@ public final class SpscWorkerHandoff {
     private static final int DEPTH = 4;
     private static final int SECONDS = 5;
 
-    private static final class Frame extends RefTracker {
-        private final ArrayBlockingQueue<Frame> stock;
+    private static final class PooledInstance extends RefTracker {
+        private final ArrayBlockingQueue<PooledInstance> stock;
         private final byte[] bytes = new byte[64];
         private int sequence;
 
-        Frame(ArrayBlockingQueue<Frame> stock) { this.stock = stock; }
+        PooledInstance(ArrayBlockingQueue<PooledInstance> stock) { this.stock = stock; }
 
         void fill(int value) {
             sequence = value;
@@ -49,43 +49,43 @@ public final class SpscWorkerHandoff {
         private boolean closed;
         private Throwable failure;
 
-        Inbox(Consumer<Frame> handle) {
+        Inbox(Consumer<PooledInstance> handle) {
             relay = Thread.ofPlatform().daemon().name("spsc-relay").unstarted(() -> consume(handle));
             relay.start();
         }
 
         // Success transfers a right. Rejection leaves it with the caller.
-        boolean tryOffer(Frame frame) {
-            Objects.requireNonNull(frame);
+        boolean tryOffer(PooledInstance instance) {
+            Objects.requireNonNull(instance);
             if (stopping) return false;
             int slot = index(writeSequence);
             if (ELEMENT.getAcquire(slots, slot) != null) return false;
-            ELEMENT.setRelease(slots, slot, frame);
+            ELEMENT.setRelease(slots, slot, instance);
             writeSequence++;
             return true;
         }
 
-        private void consume(Consumer<Frame> handle) {
+        private void consume(Consumer<PooledInstance> handle) {
             for (;;) {
                 int slot = index(readSequence);
-                Frame frame = (Frame) ELEMENT.getAcquire(slots, slot);
-                if (frame == null) {
+                PooledInstance instance = (PooledInstance) ELEMENT.getAcquire(slots, slot);
+                if (instance == null) {
                     if (!stopping) {
                         Thread.onSpinWait();
                         continue;
                     }
                     // The stop read sees all accepted publications. Recheck the
                     // slot once after it so an earlier null cannot lose a right.
-                    frame = (Frame) ELEMENT.getAcquire(slots, slot);
-                    if (frame == null) return;
+                    instance = (PooledInstance) ELEMENT.getAcquire(slots, slot);
+                    if (instance == null) return;
                 }
                 try {
-                    if (failure == null) handle.accept(frame);
+                    if (failure == null) handle.accept(instance);
                 } catch (RuntimeException | Error error) {
                     record(error);
                 } finally {
                     try {
-                        frame.releaseReference();
+                        instance.releaseReference();
                     } catch (RuntimeException | Error error) {
                         record(error);
                     } finally {
@@ -133,81 +133,81 @@ public final class SpscWorkerHandoff {
         return future;
     }
 
-    private static ArrayBlockingQueue<Frame> stock(int capacity) {
-        var stock = new ArrayBlockingQueue<Frame>(capacity);
-        for (int n = 0; n < capacity; n++) stock.add(new Frame(stock));
+    private static ArrayBlockingQueue<PooledInstance> stock(int capacity) {
+        var stock = new ArrayBlockingQueue<PooledInstance>(capacity);
+        for (int n = 0; n < capacity; n++) stock.add(new PooledInstance(stock));
         return stock;
     }
 
-    private static Frame take(ArrayBlockingQueue<Frame> stock) throws InterruptedException {
-        Frame frame = stock.poll(SECONDS, TimeUnit.SECONDS);
-        if (frame == null) throw new AssertionError("Timed out waiting for a frame");
-        return frame;
+    private static PooledInstance take(ArrayBlockingQueue<PooledInstance> stock) throws InterruptedException {
+        PooledInstance instance = stock.poll(SECONDS, TimeUnit.SECONDS);
+        if (instance == null) throw new AssertionError("Timed out waiting for an instance");
+        return instance;
     }
 
-    private static void send(Inbox inbox, Frame frame, int sequence) {
+    private static void send(Inbox inbox, PooledInstance instance, int sequence) {
         boolean sent = false;
         try {
-            frame.fill(sequence);
+            instance.fill(sequence);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SECONDS);
-            while (!(sent = inbox.tryOffer(frame))) {
+            while (!(sent = inbox.tryOffer(instance))) {
                 if (System.nanoTime() - deadline >= 0) throw new AssertionError("Producer timed out");
                 Thread.onSpinWait();
             }
         } finally {
-            if (!sent) frame.releaseReference();
+            if (!sent) instance.releaseReference();
         }
     }
 
-    private static void verifyRejected(Inbox inbox, Frame frame, String message) {
+    private static void verifyRejected(Inbox inbox, PooledInstance instance, String message) {
         boolean sent = false;
         try {
-            sent = inbox.tryOffer(frame);
+            sent = inbox.tryOffer(instance);
             if (sent) throw new AssertionError(message);
         } finally {
-            if (!sent) frame.releaseReference();
+            if (!sent) instance.releaseReference();
         }
     }
 
     private static void verifyWrap() throws Exception {
         var stock = stock(2);
-        var delayed = new ArrayBlockingQueue<Frame>(1);
+        var delayed = new ArrayBlockingQueue<PooledInstance>(1);
         var mayRead = new CountDownLatch(1);
         int[] next = {0};
         var slowerReader = start(() -> {
-            Frame frame = take(delayed);
+            PooledInstance instance = take(delayed);
             try {
                 if (!mayRead.await(SECONDS, TimeUnit.SECONDS)) throw new AssertionError("No wraparound observed");
-                frame.verify(0);
+                instance.verify(0);
             } finally {
-                frame.releaseReference();
+                instance.releaseReference();
             }
             return null;
         });
 
-        try (var inbox = new Inbox(frame -> {
+        try (var inbox = new Inbox(instance -> {
             int expected = next[0]++;
             if (expected == 0) {
-                if (!frame.retainOwnedReference()) throw new AssertionError("Cannot share the first frame");
+                if (!instance.retainOwnedReference()) throw new AssertionError("Cannot share the first instance");
                 boolean sent = false;
                 try {
-                    sent = delayed.offer(frame);
+                    sent = delayed.offer(instance);
                     if (!sent) throw new AssertionError("Delayed reader inbox is full");
                 } finally {
-                    if (!sent) frame.releaseReference();
+                    if (!sent) instance.releaseReference();
                 }
             }
-            frame.verify(expected);
+            instance.verify(expected);
         })) {
-            Frame first = take(stock);
+            PooledInstance first = take(stock);
             send(inbox, first, 0);
-            Frame second = take(stock);
+            PooledInstance second = take(stock);
             send(inbox, second, 1);
             for (int sequence = 2; sequence <= DEPTH; sequence++) {
-                Frame recycled = take(stock);
+                PooledInstance recycled = take(stock);
                 if (recycled != second) {
                     recycled.releaseReference();
-                    throw new AssertionError("Frames did not recycle out of order");
+                    throw new AssertionError("Instances did not recycle out of order");
                 }
                 send(inbox, recycled, sequence);
             }
@@ -225,7 +225,7 @@ public final class SpscWorkerHandoff {
         var mayFail = new CountDownLatch(1);
         var expected = new IllegalArgumentException("Deliberately failed relay");
         int[] handled = {0};
-        var inbox = new Inbox(frame -> {
+        var inbox = new Inbox(instance -> {
             handled[0]++;
             try {
                 if (!mayFail.await(SECONDS, TimeUnit.SECONDS)) throw new AssertionError("Failure test timed out");
@@ -238,7 +238,7 @@ public final class SpscWorkerHandoff {
         try (inbox) {
             try {
                 for (int sequence = 0; sequence < DEPTH; sequence++) send(inbox, take(stock), sequence);
-                verifyRejected(inbox, take(stock), "Full inbox accepted a frame");
+                verifyRejected(inbox, take(stock), "Full inbox accepted an instance");
             } finally {
                 mayFail.countDown();
             }
@@ -246,7 +246,7 @@ public final class SpscWorkerHandoff {
             if (reported.getCause() != expected) throw reported;
             if (handled[0] != 1 || stock.size() != DEPTH + 1)
                 throw new AssertionError("Relay repeated work or leaked an accepted right");
-            verifyRejected(inbox, take(stock), "Closed inbox accepted a frame");
+            verifyRejected(inbox, take(stock), "Closed inbox accepted an instance");
             if (stock.size() != DEPTH + 1) throw new AssertionError("Rejection consumed the sender's right");
             return;
         }

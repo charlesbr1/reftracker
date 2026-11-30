@@ -8,7 +8,7 @@ RefTracker permet de gérer un **pool d’instances réutilisables** partagées 
 
 **Java 21+ · aucune dépendance à l’exécution.** Après initialisation, le transfert direct est *garbage-less*, avec **0 verrou, 0 allocation du tracker par tâche, 0 copie du contenu**. Le compteur est *wait-free* si les primitives atomiques sont bornées. Les propriétés de l’emprunt et du retour au pool dépendent de la file et du callback choisis. Les files de l’exemple prennent un verrou.
 
-[Exécuter l’exemple](#compiler-et-vérifier) · [API](#api) · [Architecture animée](docs/architecture.fr.md) · [Choix du pool](#choisir-selon-lusage) · [Benchmarks sur Mac mini M4](docs/benchmarks-m4.fr.md) · [Vérification](docs/verification.md)
+[Exécuter l’exemple](#compiler-et-vérifier) · [API](#api) · [Parcours interactif](https://charlesbr1.github.io/reftracker/architecture-interactive.html#fr) · [Architecture](docs/architecture.fr.md) · [Choix du pool](#choisir-selon-lusage) · [Benchmarks sur Mac mini M4](docs/benchmarks-m4.fr.md) · [Vérification](docs/verification.md)
 
 ## Performances sur Mac mini M4
 
@@ -148,7 +148,7 @@ Une file bornée prend en charge les emprunts et les retours dans le désordre. 
 |---|---|
 | Attendre une instance, avec interruption possible | `PoolCheckout.takeOrWait(stock)` sur une `BlockingQueue` |
 | Lever immédiatement `NoSuchElementException` | `PoolCheckout.takeOrThrow(stock)` |
-| Allouer une instance hors du pool | `PoolCheckout.takeOrAllocate(stock, TemporaryFrame::new)` |
+| Allouer une instance hors du pool | `PoolCheckout.takeOrAllocate(stock, TemporaryInstance::new)` |
 
 `takeOrAllocate` tente un seul emprunt et appelle le fournisseur uniquement si le stock est vide au moment du `poll()`. Le fournisseur peut créer un objet Java ordinaire ou une instance temporaire suivie par RefTracker. Dans ce dernier cas, son `release()` final la laisse hors du pool pour que le GC puisse la collecter. [Exemple exécutable](examples/PoolExhaustion.java) · [Code et Javadoc](src/main/java/reftracker/PoolCheckout.java)
 
@@ -185,16 +185,20 @@ Le relais et le partage directs ne créent aucun objet de suivi par tâche. Un `
 |---|---|
 | Petits messages indépendants dans le tas Java | Allouer un objet neuf. Le GC évite de gérer les droits. Mesurer le débit d’allocation et les latences longues sur la charge réelle. |
 | Diffusion ordonnée à des consommateurs connus | LMAX Disruptor préalloue les cases d’un anneau. Les séquences des consommateurs indiquent quand une case peut servir à nouveau. |
-| Objet partagé simple, aucun ancien emprunt à vérifier | Un compteur sous `synchronized` se relit facilement. Netty fournit `retain(n)` et `release()`. |
-| Buffers d’octets avec un stock prêt à l’emploi | Le `ByteBufferPool` de Jetty gère des buffers partageables dans le tas ou en mémoire directe. |
-| Emprunts exclusifs avec fabrique, limites et gestion des objets inactifs | Apache Commons Pool fournit ces politiques et le couple emprunt/retour. |
+| Instance partagée avec comptage de références | Un moniteur peut protéger un compteur applicatif. Netty fournit `ReferenceCounted` et des `ByteBuf` réutilisables. |
+| Buffers d’octets avec un stock prêt à l’emploi | Le `ByteBufferPool` de Jetty gère des buffers partageables dans le tas ou en mémoire directe. [API Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) |
+| Emprunts exclusifs avec fabrique, limites et gestion des objets inactifs | Apache Commons Pool fournit ces politiques et le couple emprunt/retour. [API Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html) |
 | Destinataires choisis en cours de traitement ou instance conservée au-delà d’une étape | RefTracker suit chaque emprunt indépendamment. Chaque utilisateur asynchrone reçoit un droit. Les instances peuvent revenir dans un ordre différent de celui des emprunts. La prise par id permet de rejeter une ancienne demande. |
-
-Si un worker traite encore l’instance A, l’instance B peut déjà revenir au pool dès que son dernier lecteur a terminé. Dans un anneau, un consommateur qui garde sa séquence en arrière peut finir par bloquer le producteur au prochain tour. S’il avance sa séquence tout en confiant le contenu d’une case à une tâche asynchrone, cette tâche a besoin d’une copie ou d’une garantie de durée de vie indépendante. L’anneau peut transporter une référence vers une instance dont RefTracker suit les droits. Le benchmark mesure précisément le coût de cette association. [Guide Disruptor](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Netty](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) · [Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html)
 
 ## Utiliser RefTracker avec un anneau
 
-Disruptor publie les événements dans l’ordre et réutilise une case après le passage de ses consommateurs fixes. RefTracker suit chaque instance du pool séparément. Une tâche en aval peut garder la même instance après le réemploi de sa case. Le dernier détenteur la rend au pool même si des événements plus récents ont déjà fini. Un identifiant facultatif permet aussi à une tâche retardée de vérifier qu’elle retrouve le bon emprunt. Un pipeline peut utiliser Disruptor pour transporter les références et RefTracker pour gérer leur durée de vie. [Transfert animé](docs/architecture.fr.md) · [Benchmark du transfert asynchrone](docs/benchmarks-m4.fr.md)
+Disruptor publie les événements dans l’ordre. Les séquences de contrôle protègent une case jusqu’à ce que les consommateurs concernés l’aient dépassée. Un relais peut transmettre à une tâche en aval une référence Java et un droit RefTracker sur une instance du pool, puis avancer sa séquence après avoir fini avec la case. La tâche continue à utiliser la même instance quand la case transporte une autre référence. Si un worker utilise encore l’instance A, B peut revenir au pool dès que son dernier détenteur a terminé. [Guide Disruptor](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Transfert animé](docs/architecture.fr.md) · [Benchmark du transfert asynchrone](docs/benchmarks-m4.fr.md)
+
+### Comptage des références Netty et pools applicatifs
+
+Le `ReferenceCounted` de Netty permet le transfert asynchrone. Une référence retenue peut maintenir une instance en vie après le réemploi de la case qui la transportait. `PooledByteBufAllocator` fournit des buffers réutilisables et `AbstractReferenceCounted` permet de définir des instances avec un callback `deallocate()`. [Guide Netty](https://netty.io/wiki/reference-counted-objects.html) · [API ReferenceCounted](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [API AbstractReferenceCounted](https://netty.io/4.2/api/io/netty/util/AbstractReferenceCounted.html) · [API PooledByteBufAllocator](https://netty.io/4.2/api/io/netty/buffer/PooledByteBufAllocator.html)
+
+Une classe Java définie par l’application peut étendre RefTracker pour gérer les emprunts successifs, sans dépendance à un framework à l’exécution. Le dernier retour réarme le tracker et appelle `release()` pour nettoyer l’instance et la remettre dans le stock de l’application. Avec les identifiants d’emprunt facultatifs, une tâche retardée peut demander un droit en passant l’identifiant `String` ou `long` qu’elle a reçu. Si l’instance a été réempruntée sous un autre identifiant, la prise échoue. Un `Borrow` rend sur son propre thread un droit transféré ou obtenu après vérification via `try-with-resources`. Quand le stock est vide, `PoolCheckout` permet d’attendre, de lever une exception ou d’allouer. [Identifiants d’emprunt](#acquisition-facultative-par-id-demprunt) · [Choix quand le stock est vide](#choisir-quoi-faire-quand-le-stock-est-vide) · [Benchmark Netty et RefTracker](docs/async-handoff.fr.md)
 
 ## Partager un message texte entre deux traitements
 

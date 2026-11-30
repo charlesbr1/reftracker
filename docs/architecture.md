@@ -6,9 +6,13 @@ The application provides the pool and the ring. RefTracker tracks the rights on 
 
 ## Follow the animated walkthrough
 
-The animation starts below. To go at your own pace, open the file on GitHub, select **Download raw file** and open the downloaded file in your browser. The player starts paused. Both sequences have **Previous**, **Play**, **Next** and a step slider. [Download the interactive walkthrough (standalone HTML)](architecture-interactive.html#en)
+**[Open the walkthrough with playback controls](https://charlesbr1.github.io/reftracker/architecture-interactive.html#en)**
 
-![A’s reference travels from producer to ring to relay to slow reader. The reader keeps a right to A when slot 0 is reused for B.](charts/architecture-handoff-en.gif)
+The player starts paused. Use **Previous**, **Play/Pause**, **Next**, or the step slider. [Download the player for offline use](architecture-interactive.html#en)
+
+Animated preview. Select the image to open the player.
+
+[![A’s reference travels from producer to ring to relay to slow reader. The reader keeps a right to A when slot 0 is reused for B.](charts/architecture-handoff-en.gif)](https://charlesbr1.github.io/reftracker/architecture-interactive.html#en)
 
 The ring has one producer and one consumer (SPSC). The relay is the consumer. A successful publication transfers the reference and one right. If the transport rejects the publication, the sender keeps that right. The relay checks that `retainOwnedReference()` succeeds before sending an extra right to the slow reader. If that send fails, the relay returns the extra right. The relay keeps its own right until it finishes reading and returns it with `releaseReference()`.
 
@@ -67,7 +71,7 @@ A reader that receives a reference and checkout ID can call `acquireReference(ex
 
 Numeric zero is a valid ID. RefTracker records its presence separately. A matching ID is one of the conditions for acquiring a right while the checkout remains live. [Checkout ID methods](../research/checkout-ids/README.md) · [Correctness checks](verification.md)
 
-![A returns to the pool after checkout 0L. Once the producer reuses A with ID 7L, the request for 0L is refused and the request for 7L succeeds.](charts/architecture-checkout-id-en.gif)
+[![A returns to the pool after checkout 0L. Once the producer reuses A with ID 7L, the request for 0L is refused and the request for 7L succeeds.](charts/architecture-checkout-id-en.gif)](https://charlesbr1.github.io/reftracker/architecture-interactive.html#en-checkout-id)
 
 | Step | Operation on A | Outstanding rights |
 |---:|---|---:|

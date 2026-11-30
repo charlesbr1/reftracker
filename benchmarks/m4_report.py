@@ -31,7 +31,6 @@ ASYNC_MODES = ('tracked', 'netty', 'copy', 'pooledCopy', 'gc')
 TEXT_MODES = ('pooledBuilder', 'scratchString', 'concat', 'freshBuilder', 'slotBuilder')
 ID_MODES = ('sameString', 'equalString', 'decimalString', 'primitiveLong', 'boxedLong')
 FULL_CASES = (('G1', 64, 128), ('G1', 64, 0), ('G1', 32, 0), ('Serial', 32, 0))
-HISTORICAL_MODES = ('SANS_WORKER', 'AVEC_WORKER', 'MAIL_2017', 'NETTY', 'NEUF_GC', 'BARRIERE')
 
 MiB = 2**20
 Text = tuple[str, str]
@@ -53,9 +52,6 @@ NAMES: dict[str, Text] = {
     'decimalString': ('RefTracker · formatted String', 'RefTracker · String formatée'),
     'primitiveLong': ('RefTracker · primitive long', 'RefTracker · long primitif'),
     'boxedLong': ('Boxed Long', 'Long encapsulé'),
-    'SANS_WORKER': ('RefTracker', 'RefTracker'), 'AVEC_WORKER': ('Earlier registered worker', 'Ancien worker inscrit'),
-    'MAIL_2017': ('2017 implementation', 'Implémentation 2017'),
-    'NEUF_GC': ('Fresh + GC', 'Neuf + GC'), 'BARRIERE': ('Batch barrier', 'Barrière par lot'),
 }
 
 
@@ -434,8 +430,8 @@ def full_gc_sections(root, control):
                       (relative,))
 
 
-def checkout_id_section(root, prototype=False):
-    relative = 'research/checkout-ids/forks.csv' if prototype else 'research/checkout-ids/public-api.csv'
+def checkout_id_section(root):
+    relative = 'research/checkout-ids/public-api.csv'
     rounds = range(1, 5)
     rows = read_csv(root, relative)
     readers = sorted({int(row['threads']) for row in rows})
@@ -448,13 +444,7 @@ def checkout_id_section(root, prototype=False):
 
     note = ('Readers acquire and return rights on the same live checkout. The benchmark-only boxed Long is a reference implementation. Four JVMs per cell.',
             'Les lecteurs prennent et rendent des droits sur le même emprunt vivant. Le Long encapsulé sert de témoin propre au banc. Quatre JVM par cas.')
-    if prototype:
-        note = (f'{note[0]} This campaign replays the archived prototype source and harness.',
-                f'{note[1]} Cette campagne rejoue le prototype archivé et son banc.')
-        names = ('Prototype checkout ID lookup', 'Recherche par identifiant dans le prototype')
-    else:
-        names = ('Checkout ID lookup', 'Recherche par identifiant d’emprunt')
-    return Section('checkout-id-prototype' if prototype else 'checkout-ids', names, note,
+    return Section('checkout-ids', ('Checkout ID lookup', 'Recherche par identifiant d’emprunt'), note,
                    (PAIR_RATE, Column(('Allocated B/pair', 'Octets alloués/couple'), 3)),
                    panels(readers, ID_MODES, reader_label, measure, PAIR_RATE), (relative,))
 
@@ -462,68 +452,6 @@ def checkout_id_section(root, prototype=False):
 def reader_label(readers):
     return (f'{readers} reader' if readers == 1 else f'{readers} readers',
             f'{readers} lecteur' if readers == 1 else f'{readers} lecteurs')
-
-
-def historical_section(root, serial):
-    base = 'research/bench/mesures-serie' if serial else 'research/bench/mesures'
-    relative = f'{base}/forks.csv'
-    sizes = (64, 4096)
-    rounds = range(1, 5 if serial else 7)
-    modes = ('SANS_WORKER', 'MAIL_2017') if serial else HISTORICAL_MODES
-    failure_file = f'{base}/echecs.json'
-    failures = {}
-    if (root / failure_file).exists():
-        for failed in json.loads((root / failure_file).read_text()):
-            key = int(failed['round']), int(failed['size']), failed['mode']
-            require(key not in failures and key[2] == 'MAIL_2017' and not serial, f'{failure_file}: unexpected failure {key}')
-            require(failed['reason'] == 'Stock exhausted', f'{failure_file}: unexpected failure {failed["reason"]}')
-            failures[key] = failed['reason']
-    expected = set(product(rounds, sizes, modes))
-    require(set(failures).issubset(expected), f'{failure_file}: unexpected factors')
-    data = index(read_csv(root, relative), (('ronde', int), ('pool', int), ('variante', str)), expected - set(failures), relative)
-
-    def measure(size, mode):
-        group = [data[i, size, mode] for i in rounds]
-        return result(mode, number_list(group, 'M_messages_s'), number_list(group, 'octets_message'))
-
-    def valid(size):
-        return tuple(mode for mode in modes if not any((i, size, mode) in failures for i in rounds))
-
-    cases = tuple(Panel(payload(size), ranked(valid(size), lambda mode: measure(size, mode), True)) for size in sizes)
-    if serial:
-        title = ('Historical comparison with serialized returns', 'Comparaison historique avec restitutions sérialisées')
-        note = ('Both implementations run under the same per-instance monitor. Four JVMs per cell.',
-                'Les deux implémentations utilisent le même moniteur par instance. Quatre JVM par cas.')
-    else:
-        title = ('Historical comparison with concurrent returns', 'Comparaison historique avec restitutions concurrentes')
-        note = ('This earlier transport uses one producer and three readers. Six JVMs per cell.',
-                'Cet ancien transport utilise un producteur et trois lecteurs. Six JVM par cas.')
-        if failures:
-            counts = [f'{len([key for key in failures if key[1] == size])}/{len(rounds)}' for size in sizes]
-            note = (f'{note[0]} The 2017 implementation exhausted its stock {counts[0]} times at 64 B and '
-                    f'{counts[1]} at 4 KiB. Affected sizes are excluded from its ranking.',
-                    f'{note[1]} L’implémentation de 2017 a épuisé son stock {counts[0]} fois à 64 o et {counts[1]} à 4 Kio. '
-                    'Les tailles concernées sont exclues de son classement.')
-
-    files = (relative, failure_file) if failures else (relative,)
-    return Section('historical-serial' if serial else 'historical-direct', title, note, (MEGA_VOLUME, ALLOCATION), cases, files)
-
-
-def historical_id_section(root):
-    relative = 'research/identifiant/mesures/forks.csv'
-    modes = ('MAIL_2017', 'SANS_WORKER', 'AVEC_WORKER')
-    rounds = range(1, 5)
-    data = matrix(root, relative, (('ronde', int), ('variante', str)), (rounds, modes))
-
-    def measure(mode):
-        group = [data[i, mode] for i in rounds]
-        return result(mode, number_list(group, 'M_acquisitions_rendues_s'))
-
-    panel = Panel(reader_label(3), ranked(modes, measure, True))
-    note = ('Earlier checkout ID harness with three readers and a permanent root right. Four JVMs per archived implementation.',
-            'Ancien banc d’identifiants d’emprunt avec trois lecteurs et un droit racine permanent. Quatre JVM par implémentation archivée.')
-    return Section('historical-ids', ('Historical checkout ID lookup', 'Recherche historique par identifiant d’emprunt'),
-                   note, (PAIR_RATE,), (panel,), (relative,))
 
 
 def all_sections(root):
@@ -537,10 +465,6 @@ def all_sections(root):
     yield from sustained_sections(root)
     yield from full_gc_sections(root, control=False)
     yield from full_gc_sections(root, control=True)
-    yield historical_section(root, serial=False)
-    yield historical_section(root, serial=True)
-    yield historical_id_section(root)
-    yield checkout_id_section(root, prototype=True)
 
 
 def manifest(root):
@@ -748,18 +672,14 @@ def provenance_section(data, root, docs, lang):
     if machine.get('memory_bytes'):
         size = f'{int(machine["memory_bytes"]) / 2**30:g}'
         hardware.append(localized((f'{size} GiB RAM', f'{size} Gio de RAM'), lang))
-    revision = provenance['git_revision']
-    starts = data['started_utc']
-    finishes = max(stage['finished_utc'] for stage in data['stages'].values())
-    total = sum(stage['planned_jvms'] for stage in data['stages'].values())
+    total = sum(stage['planned_jvms'] for name, stage in data['stages'].items() if name in STAGES)
     system = 'macOS' if machine['system'] == 'Darwin' else machine['system']
     items = [
         (('Machine', 'Machine'), ' · '.join(hardware)),
         (('OS', 'Système'), f'{system} {machine["system_version"]}'),
         (('JVM', 'JVM'), runtime),
-        (('Revision at campaign start', 'Révision au départ de la campagne'), f'`{revision}`'),
+        (('RefTracker', 'RefTracker'), '0.9.0'),
         (('SHA-256 of RefTracker.java', 'SHA-256 de RefTracker.java'), f'`{provenance["source_sha256"]}`'),
-        (('Campaign start and finish (UTC)', 'Début et fin de la campagne (UTC)'), f'`{starts}` · `{finishes}`'),
         (('Measured JVM runs', 'Exécutions JVM mesurées'), f'{total}'),
         (('Manifest', 'Manifeste'), f'[manifest.json]({link_to(root / "manifest.json", docs)})'),
     ]
@@ -800,9 +720,9 @@ def document(sections, pilot_data, root, docs, meta, lang):
         'Le gras identifie RefTracker. Les étendues décrivent la variation entre essais. Le classement peut changer entre rondes lorsque les résultats sont proches.',
     ), lang)
     method_links = localized((
-        '[Fixed fan-out and memory protocols on M2](benchmarks.md) · [Asynchronous handoff and GC protocols on M2](async-handoff.md) · '
+        '[Fixed fan-out and memory methods](benchmarks.md) · [Asynchronous handoff and GC methods](async-handoff.md) · '
         '[Checkout ID methods](../research/checkout-ids/README.md) · [Full GC methods](../benchmarks/results-slow/full-gc/README.md)',
-        '[Protocoles de diffusion et de mémoire sur M2](benchmarks.fr.md) · [Protocoles asynchrones et GC sur M2](async-handoff.fr.md) · '
+        '[Méthodes de diffusion et de mémoire](benchmarks.fr.md) · [Méthodes de transfert asynchrone et de GC](async-handoff.fr.md) · '
         '[Méthode des identifiants](../research/checkout-ids/README.md) · [Protocoles Full GC](../benchmarks/results-slow/full-gc/README.md)',
     ), lang)
     toc_titles = [localized(section.title, lang) for section in sections]

@@ -12,8 +12,6 @@ RefTracker helps you manage a **pool of reusable object instances** shared acros
 
 ## Performance on the Mac mini M4
 
-The last return on an unkeyed checkout reached **521 million returns/s**, up from **233 million** in the same single-holder microbenchmark. In the 64 B handoff test, the paired median changed by **+22% with three pipelines** and **−29% with one pipeline**.
-
 | One publisher, three fixed readers | RefTracker | Measured comparisons |
 |---|---:|---|
 | 64 B per message | **5.97 M messages/s** | Disruptor alone 13.43 M/s · fresh instances + GC 11.98 M/s · Netty 6.67 M/s |
@@ -21,7 +19,7 @@ The last return on an unkeyed checkout reached **521 million returns/s**, up fro
 
 With a **1 MiB** asynchronous transfer, the reader works after its ring slot has been reused. RefTracker completes **3,080 messages/s**, Netty completes **3,080**, and fresh instances complete **2,992**. Measured allocation is **23 B/message** with RefTracker and **1,048,639 B/message** with fresh instances.
 
-![Throughput for the 64 B pipelines and nine fixed readers](docs/charts/m4-pool-core-pipelines-en.svg)
+![Throughput by payload size with one producer and three fixed readers](docs/charts/m4-fanout-throughput-en.svg)
 
 Choose RefTracker when workers share a payload and return it at different times. A slow worker keeps its right to the same instance while the producer reuses other instances. The code sample below uses `try-with-resources` so each worker returns its right even when a calculation fails. [All M4 results](docs/benchmarks-m4.md) · [Pool and transport comparisons](docs/benchmarks-m4-pool.md) · [Memory](docs/footprint.md)
 
@@ -206,7 +204,7 @@ The producer formats a message with a symbol and sequence number. One reader cho
 
 ## Build and verify
 
-Java 21 or later. The library has no runtime dependencies. Build from this checkout with Maven, or compile the single class and example directly.
+Java 21 or later. The library has no runtime dependencies. Build with Maven or compile the library and example with the JDK.
 
 ```sh
 mvn package

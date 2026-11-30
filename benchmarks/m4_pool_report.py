@@ -14,11 +14,8 @@ from m4_large_stock import PRODUCERS as LARGE_PRODUCERS, STOCKS as LARGE_STOCKS,
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CYCLES = report.Column(('Returns/s', 'Restitutions/s'), 0, True)
 BYTES_OP = report.Column(('Allocated B/op', 'Octets alloués/opération'), 3)
 LABELS = {
-    'baseline': ('CAS return control', 'Témoin avec CAS'),
-    'sole-fused': ('RefTracker 0.9', 'RefTracker 0.9'),
     'arrayBlockingQueue': ('ArrayBlockingQueue', 'ArrayBlockingQueue'),
     'mpsc': ('JCTools MpscArrayQueue', 'JCTools MpscArrayQueue'),
     'bitmap': ('Shared bitmap', 'Masque de bits partagé'),
@@ -88,42 +85,9 @@ def pipeline_label(size, pipelines):
     return report.columns(report.payload(size), (multiple, multiple))
 
 
-def core_scenario(name, title, method, threads, params, heap):
-    cases = tuple(Case(name, mode, mode, f'bench.{method}', threads, params, heap)
-                  for mode in ('baseline', 'sole-fused'))
-    return Scenario(title, cases, 'baseline')
-
-
 def experiments(include_parity=False, include_minimal_transport=False, include_ring_scale=False,
                 include_pool_topology=False, include_multi_producer=False, include_ring_producers=False,
                 include_large_stock=False, include_checkout_policy=False):
-    directory = 'core'
-    rounds = range(1, 4)
-    yield Experiment(
-        directory, 'pool-core-cycles', ('Returning a right', 'Restitution d’un droit'),
-        ('One JMH thread repeatedly returns the only right. In the text case it sets a text ID before every return. '
-         'Each score covers the measured loop on an already allocated instance.',
-         'Un thread JMH rend plusieurs fois le seul droit. Dans le cas avec texte, il définit un identifiant avant chaque retour. '
-         'Le débit correspond à la boucle de mesure sur une instance déjà allouée.'),
-        CYCLES, (
-            core_scenario('recycle-direct', ('Without an ID', 'Sans identifiant'), 'RecycleCycle.direct', 1, {}, '128m'),
-            core_scenario('recycle-text', ('With a text ID', 'Avec identifiant texte'), 'RecycleCycle.text', 1, {}, '128m'),
-        ), rounds,
-    )
-    transfer = tuple(core_scenario(
-        f'stock-{pipelines}-64-arrayBlockingQueue-none', pipeline_label(64, pipelines), 'StockPipeline.handoff', pipelines,
-        {'bytes': '64', 'stock': 'arrayBlockingQueue', 'ids': 'none'}, '256m',
-    ) for pipelines in (1, 3))
-    fanout = core_scenario('ring-9-64', ('64 B · nine readers', '64 o · neuf lecteurs'), 'RingFanout.publish', 1,
-                           {'readers': '9', 'size': '64', 'mode': 'tracked'}, '128m')
-    yield Experiment(
-        directory, 'pool-core-pipelines', ('Return path with concurrent workers', 'Restitution avec des workers concurrents'),
-        ('Each asynchronous pipeline uses ArrayBlockingQueue as its stock and shares 64 B instances without IDs. '
-         'The fixed fan-out has one producer and nine readers. Each row measures completed messages.',
-         'Chaque pipeline asynchrone utilise ArrayBlockingQueue comme stock et partage des instances de 64 o sans identifiant. '
-         'La diffusion fixe regroupe un producteur et neuf lecteurs. Chaque ligne mesure les messages terminés.'),
-        report.VOLUME, (*transfer, fanout), rounds,
-    )
     rounds = range(1, 5)
     modes = ('arrayBlockingQueue', 'mpsc', 'bitmap', 'drainedBitmap', 'flags')
     stock = tuple(Scenario(pipeline_label(size, pipelines), tuple(Case(
@@ -135,11 +99,11 @@ def experiments(include_parity=False, include_minimal_transport=False, include_r
         ('All cases use RefTracker 0.9, Disruptor for transport, a 16-instance stock and payloads without IDs. '
          'Each pipeline has one borrower and two workers who can return the last right. JCTools MPSC assumes a single borrower. '
          'The bitmaps and per-slot flags also assume a single borrower and choose slots without FIFO ordering. '
-         'These prototypes measure their own stock contract and fixed capacity.',
+         'Every stock uses a fixed capacity.',
          'Tous les cas utilisent RefTracker 0.9, Disruptor pour le transport, un stock de 16 instances et des charges utiles sans identifiant. '
          'Chaque pipeline a un seul emprunteur et deux workers qui peuvent rendre le dernier droit. JCTools MPSC suppose un seul emprunteur. '
          'Les masques de bits et les indicateurs par emplacement ont la même hypothèse et choisissent les emplacements sans ordre FIFO. '
-         'Les prototypes mesurent leur propre contrat de stock à capacité fixe.'),
+         'Chaque stock utilise une capacité fixe.'),
         report.VOLUME, stock, rounds,
     )
     if include_parity:
@@ -405,15 +369,13 @@ def transport_experiment(rounds, minimal):
 
 def run(path, case):
     record, = json.loads(path.read_text(encoding='utf-8'))
-    fanout = case.benchmark == 'bench.RingFanout.publish'
-    warmups, measurements = (4, 5) if fanout else (3, 4)
-    warmup_time, measurement_time = ('350 ms', '350 ms') if fanout else ('250 ms', '300 ms')
     require = report.require
     require(record['benchmark'] == case.benchmark and record['threads'] == case.threads
             and record.get('params', {}) == case.parameters, f'{path}: unexpected JMH parameters')
-    require(record['forks'] == 1 and record['mode'] == 'thrpt' and record['warmupIterations'] == warmups
-            and record['measurementIterations'] == measurements and record['warmupTime'] == warmup_time
-            and record['measurementTime'] == measurement_time, f'{path}: unexpected JMH measurement protocol')
+    measurements = 4
+    require(record['forks'] == 1 and record['mode'] == 'thrpt' and record['warmupIterations'] == 3
+            and record['measurementIterations'] == measurements and record['warmupTime'] == '250 ms'
+            and record['measurementTime'] == '300 ms', f'{path}: unexpected JMH measurement protocol')
     require(set(record['jvmArgs']) == {f'-Xms{case.heap}', f'-Xmx{case.heap}', '-XX:+UseG1GC'},
             f'{path}: unexpected JVM arguments')
     primary = record['primaryMetric']

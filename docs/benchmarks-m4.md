@@ -9,9 +9,8 @@ Variants are ranked by median within each scenario. Bold identifies RefTracker. 
 | Machine | Mac mini (Mac16,10) · Apple M4 · arm64 · 10 cores · 4 P + 6 E · 16 GiB RAM |
 | OS | macOS 27.0.1 |
 | JVM | java 27.0.1.1 2026-11-17 · Java(TM) SE Runtime Environment (build 27.0.1.1+4-22) · Java HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing) |
-| Revision at campaign start | `f4f68ceb97d05daf86ae6c632f372ba1276e6566` |
+| RefTracker | 0.9.0 |
 | SHA-256 of RefTracker.java | `44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709` |
-| Campaign start and finish (UTC) | `2026-11-30T03:31:02+00:00` · `2026-11-30T04:04:14+00:00` |
 | Measured JVM runs | 664 |
 | Manifest | [manifest.json](../benchmarks/results-m4/manifest.json) |
 

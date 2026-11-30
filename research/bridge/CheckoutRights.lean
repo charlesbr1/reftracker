@@ -67,7 +67,7 @@ inductive Good (keyed : Bool) (b : Book) (w : Nat) : Prop where
   | retired (once : b.winners.length = 1) (empty : b.owners = [])
       (physical : w % 2 = 1 ∨ ((keyed = false ∨ b.rearmed = true) ∧ w = 2)) : Good keyed b w
 
-private theorem erase_one {a : Nat} {xs : List Nat} (mem : a ∈ xs) :
+theorem erase_one {a : Nat} {xs : List Nat} (mem : a ∈ xs) :
     (xs.erase a).length+1 = xs.length := by
   induction xs with
   | nil => simp at mem
@@ -240,6 +240,46 @@ theorem credited_owner {k b w a call} (g : Good k b w) (ok : permits k b w a)
   cases preserves g ok with
   | live z _ _ _ => rw [z] at tally; simp at tally; omega
   | retired once empty _ => exact ⟨empty,empty_of_length (by omega)⟩
+
+/-- A weak credit is private until the acquisition hands it to its caller.
+    A fault that prevents that transfer can leave a right outstanding. -/
+def untouched (holder : Nat) : Op → Prop
+  | .handoff src _ | .fast src _ _ | .subtract src _ | .shortcut src _ => src ≠ holder
+  | _ => True
+
+private theorem erase_other {xs : List Nat} {held who} (mem : held ∈ xs) (other : who ≠ held) :
+    held ∈ xs.erase who := by
+  induction xs with
+  | nil => contradiction
+  | cons x xs ih =>
+    by_cases same : x = who
+    · subst x; simpa [List.erase,List.mem_cons,Ne.symm other] using mem
+    · simp only [List.erase, show (x == who) = false by simp [same],Bool.false_eq_true,if_false]
+      exact (List.mem_cons.mp mem).elim (fun eq => List.mem_cons.mpr (Or.inl eq)) (fun tail => .tail _ (ih tail))
+
+private theorem keep {b held w op} (mem : held ∈ b.owners) (safe : untouched held op) :
+    held ∈ (advance w b op).owners := by
+  cases op <;> simp [advance] <;> repeat' split
+  all_goals first
+    | exact mem
+    | exact erase_other mem safe
+    | exact List.mem_cons.mpr (Or.inr (erase_other mem safe))
+    | exact List.mem_cons.mpr (Or.inr mem)
+    | exact List.mem_append_of_mem_right _ mem
+    | exact Or.inr (erase_other mem safe)
+    | exact Or.inr mem
+
+private theorem keeps {k b w rs out v held} (run : Run k b w rs out v) (mem : held ∈ b.owners)
+    (safe : ∀ r ∈ rs, untouched held r.op) : held ∈ out.owners := by
+  induction run with
+  | done => exact mem
+  | step _ _ ih => exact ih (keep mem (safe _ (.head _))) (fun r m => safe r (.tail _ m))
+
+theorem stranded {k b w out v held} (pre tail : List Row) (run : Run k b w (pre ++ ⟨.probe held,0⟩::tail) out v)
+    (privateRight : ∀ r ∈ tail, untouched held r.op) : held ∈ out.owners := by
+  induction pre generalizing b w with
+  | nil => cases run with | step _ rest => exact keeps rest (by simp [advance]) privateRight
+  | cons r pre ih => cases run with | step _ rest => exact ih rest
 
 /-- Thread 0 retains a second right. It may keep that right or transfer it to
     thread 1 without changing the tracker. After one return, raw word, thread,

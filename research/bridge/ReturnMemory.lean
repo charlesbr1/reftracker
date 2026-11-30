@@ -143,7 +143,7 @@ private theorem next_fits (w) (a : Op) (bw : w < modulus) : wordAfter w a < modu
     · simpa only [wordAfter,if_pos eq] using (show 1 < modulus by decide)
     · simpa only [wordAfter,if_neg eq] using bw
 
-private theorem construct {x : JMM.Execution} (legal : JMM.Legal x) (k cell : _) (rs : List Row)
+theorem accounted {x : JMM.Execution} (legal : JMM.Legal x) (k cell : _) (rs : List Row)
     (t : Nat) (b : Book) (w : Nat) (fits : w < modulus)
     (first : (JMM.trace x).atTime t (.rights cell) = .word (BitVec.ofNat 64 w))
     (record : Recorded (JMM.trace x) cell t rs) (client : PendingReturns.LegalRows k b rs) :
@@ -175,7 +175,7 @@ theorem callbacks {x : JMM.Execution} (legal : JMM.Legal x) (k : Bool) (cell t r
     (record : Recorded (JMM.trace x) cell t rs) (client : PendingReturns.Client k (initial root) rs)
     (calls : JavaReturns.Calls rs n) :
     n ≤ 1 ∧ (n = 1 ↔ (finalBook (initial root) rs).owners = []) := by
-  obtain ⟨_,run⟩ := construct legal k cell rs t _ 2 (by decide) initialWord record (PendingReturns.actual_fallbacks (PendingReturns.complete_pieces calls) client)
+  obtain ⟨_,run⟩ := accounted legal k cell rs t _ 2 (by decide) initialWord record (PendingReturns.actual_fallbacks (PendingReturns.complete_pieces calls) client)
   exact JavaReturns.last_return run calls
 
 /-- At every observed prefix, an attempted callback implies a drained ledger.
@@ -188,7 +188,7 @@ theorem prefix_callbacks {x : JMM.Execution} (legal : JMM.Legal x) (k : Bool) (c
     CallbackPrefix.count es ≤ 1 ∧ (0 < CallbackPrefix.count es →
       (finalBook (initial root) (CallbackPrefix.physical es)).owners = []) := by
   have permitted := PendingReturns.actual_fallbacks (CallbackPrefix.pieces calls) client
-  obtain ⟨_,run⟩ := construct legal k cell _ t _ 2 (by decide) initialWord record permitted
+  obtain ⟨_,run⟩ := accounted legal k cell _ t _ 2 (by decide) initialWord record permitted
   obtain ⟨good,tally,_⟩ := balances run (start _ _)
   have bound := CallbackPrefix.no_extra_callbacks calls
   unfold CallbackPrefix.weight at bound

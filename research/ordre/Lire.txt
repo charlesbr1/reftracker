@@ -16,6 +16,7 @@ cellule de secours sur un parent détaché, mais cette cellule reste une feuille
 LEAN=/chemin/vers/lean sh verifier.sh
 
 Le raisonnement d'ordre utilise une projection des accès volatils de cette
-classe dans l'ordre de synchronisation du JMM. L'association entre le code Java
-et les événements modélisés reste une étape de raisonnement manuel.
+classe dans l'ordre de synchronisation du JMM. Le vérificateur de ../bridge reconstruit les historiques physiques et décode
+les opérations de sonde. La correspondance complète entre les appels Java
+et les commandes de propriété reste à démontrer.
 https://docs.oracle.com/javase/specs/jls/se27/html/jls-17.html#jls-17.4.4

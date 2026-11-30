@@ -60,6 +60,11 @@ def resolve : String → Option Call
     some ⟨1, "acquireLong", true, some "java/lang/Throwable"⟩
   | "Method acquireReference:(Ljava/lang/String;)Z" =>
     some ⟨1, "acquireText", true, some "java/lang/Throwable"⟩
+  | "InterfaceMethod java/util/concurrent/BlockingQueue.take:()Ljava/lang/Object;" => some ⟨0,"take",true,some "java/lang/Throwable"⟩
+  | "InterfaceMethod java/util/Queue.remove:()Ljava/lang/Object;" => some ⟨0,"remove",true,some "java/lang/Throwable"⟩
+  | "InterfaceMethod java/util/Queue.poll:()Ljava/lang/Object;" => some ⟨0,"poll",true,some "java/lang/Throwable"⟩
+  | "InterfaceMethod java/util/function/Supplier.get:()Ljava/lang/Object;" => some ⟨0,"allocate",true,some "java/lang/Throwable"⟩
+  | "Method reftracker/RefTracker.borrowAcquired:(Lreftracker/RefTracker;)Lreftracker/RefTracker$Borrow;" => some ⟨1,"borrow",true,some "java/lang/Throwable"⟩
   | "Method borrowAcquired:(Lreftracker/RefTracker;)Lreftracker/RefTracker$Borrow;" =>
     some ⟨1, "borrow", true, some "java/lang/Throwable"⟩
   | "Method dropAfterFailure:(Lreftracker/RefTracker;Ljava/lang/Throwable;)V" =>
@@ -166,6 +171,8 @@ private def exec (resolve : String → Option Call) (r : Row)
       | _ => none
     return ← effect r stack 0 ("new " ++ name) true
       (if name == "Borrow" || name == "Cell" then some "java/lang/Error" else none)
+  if o == "checkcast" && s == "class reftracker/RefTracker" then
+    return ← effect r stack 1 "cast RefTracker" true
   if o == "checkcast" && s == "class java/lang/String" then
     return ← effect r stack 1 "cast String" true
   if o == "dup" then return next ((← stack.head?) :: stack)

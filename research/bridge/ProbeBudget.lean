@@ -1,4 +1,4 @@
-import Pins
+import PhysicalPins
 import JointHistory
 
 namespace RefTracker.Bridge.Budget
@@ -137,7 +137,7 @@ private theorem preserves_seal {s} (g : Good s) (_st : allowed .seal s) : Good (
 private theorem preserves_skip {s} (g : Good s) (_st : allowed .skip s) : Good (advance .skip s) := by
   exact g
 
-private theorem preserved (k) {s} (g : Good s) (st : allowed k s) : Good (advance k s) := by
+theorem preserved (k) {s} (g : Good s) (st : allowed k s) : Good (advance k s) := by
   cases k with
   | check => exact preserves_check g st
   | abandon => exact preserves_abandon g st

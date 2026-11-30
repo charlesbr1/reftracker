@@ -5,13 +5,13 @@ set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
-"$JAVA_HOME/bin/javac" --release 21 -g:none -d "$build" "$here/../../src/main/java/reftracker/RefTracker.java"
+find "$here/../../src/main/java" -name '*.java' -exec "$JAVA_HOME/bin/javac" --release 21 -g:none -d "$build" {} +
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/lift.py" "$JAVA_HOME/bin/javap" "$build" "$build/Lifted.lean"
 cp "$here"/*.lean "$here/../ordre/CheckoutKey.lean" "$here/../ordre/Reutilisation.lean" \
     "$here/../preuve/OwnedCounter.lean" "$here/../validation/PhysicalPins.lean" "$build/"
 cd "$build"
 export LEAN_PATH="$build"
-for module in CheckoutKey Reutilisation OwnedCounter PhysicalPins Pins Volatile JointHistory PinProjection Trace JvmPaths Lifted ProbeStrands ProbeBudget BudgetProjection Contracts Values Refinement Progress Retirement CloseRefinement; do
+for module in CheckoutKey Reutilisation OwnedCounter PhysicalPins Volatile JointHistory Synchronization Trace JvmPaths Lifted CapturedReceiver ProbeBudget BudgetProjection ProbeCalls ProbeExecution ProbeDecoder PoolContracts Contracts Values Refinement Progress Retirement ReturnExecution CloseRefinement; do
     "$LEAN" -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 

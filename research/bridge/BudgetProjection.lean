@@ -27,7 +27,7 @@ def Row (tr : Joint.Trace) (loc : Joint.Loc) (t : Nat) (op : Op) : Prop :=
        | .minus => .add w (-1)
        | _ => .bitOr w PhysicalPins.mask)
 
-private theorem row_step {tr loc t w op} (ok : Joint.Consistent tr) (r : Row tr loc t op)
+theorem row_step {tr loc t w op} (ok : Joint.Consistent tr) (r : Row tr loc t op)
     (prev : tr.atTime t loc = .word w) :
     tr.atTime (t+1) loc = .word (applyWord w op) := by
   cases op with
@@ -53,25 +53,25 @@ private theorem counter_step (k) (s : State) (g : Good s) (legal : allowed k s) 
     obtain ⟨_,free⟩ := legal
     have count : (advance .ownPin s).pins.count = s.pins.count+1 := by simp [advance,Slots.count,free]
     change PhysicalPins.pack s.pins.marked _ = _
-    rw [count]; exact (Pins.increment _ _ cap).symm
+    rw [count]; exact (PhysicalPins.increment _ _ cap).symm
   | otherPin =>
     have count : (advance .otherPin s).pins.count = s.pins.count+1 := by
       cases h : s.pins.mine <;> simp [advance,Slots.count,h]
     change PhysicalPins.pack s.pins.marked _ = _
-    rw [count]; exact (Pins.increment _ _ cap).symm
+    rw [count]; exact (PhysicalPins.increment _ _ cap).symm
   | ownReturn =>
     change s.pins.mine = true at legal
     have count : (advance .ownReturn s).pins.count = s.pins.count-1 := by simp [advance,Slots.count,legal]
     have present : s.pins.count > 0 := by simp [Slots.count,legal]
     change PhysicalPins.pack s.pins.marked (advance .ownReturn s).pins.count = _
-    rw [count]; exact (Pins.decrement _ _ fits present).symm
+    rw [count]; exact (PhysicalPins.decrement _ _ fits present).symm
   | otherReturn =>
     change 0 < s.pins.others at legal
     have count : (advance .otherReturn s).pins.count = s.pins.count-1 := by
       cases h : s.pins.mine <;> simp [advance,Slots.count,h] <;> omega
     have present : s.pins.count > 0 := by unfold Slots.count; omega
     change PhysicalPins.pack s.pins.marked (advance .otherReturn s).pins.count = _
-    rw [count]; exact (Pins.decrement _ _ fits present).symm
+    rw [count]; exact (PhysicalPins.decrement _ _ fits present).symm
   | seal => exact (PhysicalPins.mark s.pins.marked fits).symm
 
 theorem physical {a b} (h : History a b) (tr : Joint.Trace) (ok : Joint.Consistent tr) (c : Nat)

@@ -1,14 +1,18 @@
 import ProbeExecution
+import LiveThreads
 
 namespace RefTracker.Bridge.ProbeCalls
 open Joint
 
 /-- Include a check only if its acquisition actually issues a ticket somewhere
     in this prefix. A call interrupted before the FAA consumes no lifetime slot. -/
-private def issues (x : JMM.Execution) (cell id : Nat) : Bool :=
-  (List.range x.count).any fun j => match x.action j with
-    | some ⟨_,call,_,.starts c,.add _ d⟩ => c == cell && id == call && d == 1
-    | _ => false
+private def issuer (x : JMM.Execution) (cell id : Nat) : Option Nat :=
+  (List.range x.count).findSome? fun j => match x.action j with
+    | some ⟨thread,call,_,.starts c,.add _ d⟩ =>
+      if c = cell ∧ id = call ∧ d = 1 then some thread else none
+    | _ => none
+
+private def issues (x : JMM.Execution) (cell id : Nat) := (issuer x cell id).isSome
 
 /-- Decode writes on one physical cell. An unsupported write fails the decoder.
     A helper carries the identity of the enclosing checked acquisition. -/
@@ -79,5 +83,20 @@ theorem records_of_execution {x : JMM.Execution} (c : Nat)
 
 /-- The allowed operations are tested directly on the physical trace. -/
 def Supported (x : JMM.Execution) (c : Nat) := ∀ t, (decode c (issues x c) ((JMM.trace x).event t)).isSome
+
+/-- The threads that can still issue are simultaneously alive. Their positive
+    JDK thread ids are distinct. Stranded pins never enter this population. -/
+def InvocationRules (x : JMM.Execution) (c mine t : Nat) : Prop :=
+  let b := book mine (stream x c) t
+  match stream x c t with
+  | .check id => LiveThreads.Valid Budget.threads
+      ((id :: b.checked).map (fun call => (issuer x c call).getD 0))
+  | a => localStep mine b a
+
+theorem discipline_of_invocations {x c mine t} (h : InvocationRules x c mine t) :
+    Discipline mine (book mine (stream x c) t) (stream x c t) := by
+  unfold InvocationRules at h
+  cases a : stream x c t <;> simp only [a,Discipline] at h ⊢ <;> try exact h
+  simpa using LiveThreads.cardinality h
 
 end RefTracker.Bridge.ProbeCalls

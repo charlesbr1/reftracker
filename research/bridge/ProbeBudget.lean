@@ -36,12 +36,12 @@ theorem valid_iff (w : BitVec 64) : valid w ↔ w.toNat < limit := by
   split <;> dsimp [limit] at * <;> omega
 
 inductive Kind where
-  | check | abandon | ticket | ownPin | ownReturn | otherPin | otherReturn | seal | skip
+  | check | ticket | ownPin | ownReturn | otherPin | otherReturn | seal | skip
   deriving DecidableEq
 
 def allowed (k : Kind) (s : State) : Prop := match k with
   | .check => s.issued < limit ∧ s.pending + 1 ≤ threads
-  | .abandon | .ticket => 0 < s.pending
+  | .ticket => 0 < s.pending
   | .ownPin => 0 < s.ready ∧ s.pins.mine = false
   | .ownReturn => s.pins.mine = true
   | .otherPin => 0 < s.ready
@@ -50,7 +50,6 @@ def allowed (k : Kind) (s : State) : Prop := match k with
 
 def advance (k : Kind) (s : State) : State := match k with
   | .check => {s with pending := s.pending+1}
-  | .abandon => {s with pending := s.pending-1}
   | .ticket => {s with issued := s.issued+1, pending := s.pending-1, ready := s.ready + (if s.issued < limit then 1 else 0)}
   | .ownPin => {s with ready := s.ready-1, pins := {s.pins with mine := true}}
   | .ownReturn => {s with pins := {s.pins with mine := false}}
@@ -84,11 +83,6 @@ private theorem preserves_check {s} (g : Good s) (st : allowed .check s) : Good 
   have budget := g.lifetime
   obtain ⟨small,live⟩ := st
   exact ⟨by change s.issued + (s.pending+1) ≤ _; omega,budget⟩
-
-private theorem preserves_abandon {s} (g : Good s) (_st : allowed .abandon s) : Good (advance .abandon s) := by
-  have res := g.reserve
-  have budget := g.lifetime
-  exact ⟨by change s.issued + (s.pending-1) ≤ _; omega,budget⟩
 
 private theorem preserves_ticket {s} (g : Good s) (st : allowed .ticket s) : Good (advance .ticket s) := by
   have res := g.reserve
@@ -140,7 +134,6 @@ private theorem preserves_skip {s} (g : Good s) (_st : allowed .skip s) : Good (
 theorem preserved (k) {s} (g : Good s) (st : allowed k s) : Good (advance k s) := by
   cases k with
   | check => exact preserves_check g st
-  | abandon => exact preserves_abandon g st
   | ticket => exact preserves_ticket g st
   | ownPin => exact preserves_ownPin g st
   | ownReturn => exact preserves_ownReturn g st

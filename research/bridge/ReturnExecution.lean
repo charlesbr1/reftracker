@@ -147,14 +147,14 @@ private theorem extend {g s cmd} (p : Pending g s) (ok : enabled s cmd) (cont : 
     | false => exact .reset (.interference p (fast_step ok.1 ok.2.1)) (reset_step rfl ok.2.2)
     | true => contradiction
 
-theorem reachable (cmd : Nat → Cmd) (ok : ∀ t, enabled (state cmd t) (cmd t)) (t : Nat) :
+theorem reachable (cmd : Nat → Cmd) (t : Nat) (ok : ∀ n, n < t → enabled (state cmd n) (cmd n)) :
     Reach (state cmd t) := by
   induction t with
   | zero => exact .start
-  | succ n ih => exact preserved ih (ok n)
+  | succ n ih => exact preserved (ih (fun j hj => ok j (by omega))) (ok n (by omega))
 
-theorem pending_from_capture (cmd : Nat → Cmd) (ok : ∀ t, enabled (state cmd t) (cmd t))
-    {start stop : Nat} (capture : cmd start = .capture) (before : start < stop)
+theorem pending_from_capture (cmd : Nat → Cmd) {start stop : Nat}
+    (ok : ∀ n, n < stop → enabled (state cmd n) (cmd n)) (capture : cmd start = .capture) (before : start < stop)
     (during : ∀ n, start < n → n < stop → continuing (cmd n)) :
     Pending (state cmd start).generation (state cmd stop) := by
   induction stop with
@@ -163,10 +163,10 @@ theorem pending_from_capture (cmd : Nat → Cmd) (ok : ∀ t, enabled (state cmd
     rw [state]
     by_cases eq : start = n
     · subst n
-      have e := ok start
+      have e := ok start (by omega)
       rw [capture] at e ⊢
-      exact .begin (reachable cmd ok start) (.capture _ e.1 e.2.1 e.2.2) rfl
-    · exact extend (ih (by omega) (fun j lo hi => during j lo (by omega))) (ok n) (during n (by omega) (by omega))
+      exact .begin (reachable cmd start (fun j hj => ok j (by omega))) (.capture _ e.1 e.2.1 e.2.2) rfl
+    · exact extend (ih (fun j hj => ok j (by omega)) (by omega) (fun j lo hi => during j lo (by omega))) (ok n (by omega)) (during n (by omega) (by omega))
 
 def decisionCmd (pc : Nat) : Cmd :=
   if pc = 54 then .keyless true else if pc = 83 then .fast true else .win true
@@ -188,4 +188,48 @@ theorem decision_post (cmd : Nat → Cmd) (t pc)
   · simp only [if_neg keyless] at ok ⊢
     split <;> exact ⟨rfl,rfl⟩
 
+/-- A successful return consumes the generation's sole retirement decision. -/
+def wins : Cmd → Bool
+  | .keyless _ | .fast _ | .win _ => true
+  | _ => false
+
+private def phase (s : State) := 2*s.generation + (if s.closed then 1 else 0)
+
+private theorem phase_le (s : State) (c : Cmd) : phase s ≤ phase (next s c) := by
+  cases c <;> (try (rename_i m; cases m)) <;> cases h : s.closed <;> simp [phase,next,reuse,finish,h] <;> omega
+
+private theorem win_phase {s : State} {c : Cmd} (good : Good s) (ok : enabled s c) (win : wins c) :
+    phase s = 2*s.generation ∧ phase s < phase (next s c) := by
+  have opened : s.closed = false := by
+    cases h : s.closed with
+    | false => rfl
+    | true =>
+      have empty := good.closedEmpty h
+      cases c <;> simp_all [wins,enabled]
+  cases c <;> (try (rename_i m; cases m)) <;> simp_all [wins,phase,next,finish,reuse] <;> omega
+
+private theorem monotone_phase (cs : Nat → Cmd) {i j : Nat} (le : i ≤ j) :
+    phase (state cs i) ≤ phase (state cs j) := by
+  induction j with
+  | zero =>
+    have h : i = 0 := by omega
+    subst i
+    exact Nat.le_refl _
+  | succ j ih =>
+    by_cases eq : i = j+1
+    · subst i; exact Nat.le_refl _
+    · exact Nat.le_trans (ih (by omega)) (phase_le _ (cs j))
+
+/-- Across any enabled same-cell history, every pair of distinct winning
+    decisions has strictly increasing generations, including no-write returns. -/
+theorem distinct_winners (cs : Nat → Cmd) {i j : Nat} (before : i < j)
+    (ok : ∀ n, n ≤ j → enabled (state cs n) (cs n)) (wi : wins (cs i)) (wj : wins (cs j)) :
+    (state cs i).generation < (state cs j).generation := by
+  have atI := win_phase (invariant (reachable cs i (fun n h => ok n (by omega)))) (ok i (by omega)) wi
+  have atJ := win_phase (invariant (reachable cs j (fun n h => ok n (by omega)))) (ok j (by omega)) wj
+  have middle := monotone_phase cs (show i+1 ≤ j by omega)
+  change phase (next (state cs i) (cs i)) ≤ _ at middle
+  omega
+
+#print axioms distinct_winners
 end RefTracker.Bridge.ReturnExecution

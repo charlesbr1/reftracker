@@ -41,6 +41,15 @@ def executes (tr : Trace) (f : Frame tr) (t pc : Nat) (instruction : Term) (e : 
   ∃ name c, target instruction = some name ∧ f.saved name = some c ∧
     tr.event t = some e ∧ e.thread = f.thread ∧ e.call = f.call ∧ e.pc = pc ∧ e.loc = .rights c
 
+theorem on_saved {tr f t pc op e} (run : executes tr f t pc op e) (dest : target op = some "@1") :
+    tr.event t = some e ∧ e.loc = .rights f.cell := by
+  obtain ⟨name,c,toName,saved,evt,_,_,_,whereAt⟩ := run
+  have eq : name = "@1" := Option.some.inj (toName.symm.trans dest)
+  subst name
+  obtain ⟨_,_,_,_,_,_,_,snap⟩ := f.result
+  have eq := Option.some.inj (saved.symm.trans snap)
+  exact ⟨evt,eq ▸ whereAt⟩
+
 /-- Credit, either close CAS, decrement and rearm all target the cell initially
     read by this invocation. Even a successful delayed RMW leaves the counter of
     every distinct successor unchanged, regardless of either counter's value. -/

@@ -6,12 +6,11 @@ namespace RefTracker.Bridge.ProbeCalls
     on the same thread. Ticket and pin events carry the receiver's identity
     through the field projection of the enclosing synchronization execution. -/
 inductive Action where
-  | check (call : Nat) | abandon (call : Nat) | issue (call : Nat)
+  | check (call : Nat) | issue (call : Nat)
   | pin (call : Nat) | unpin (call : Nat) | seal | skip
 
 def kind (mine : Nat) : Action → Budget.Kind
   | .check _ => .check
-  | .abandon _ => .abandon
   | .issue _ => .ticket
   | .pin i => if i = mine then .ownPin else .otherPin
   | .unpin i => if i = mine then .ownReturn else .otherReturn
@@ -34,7 +33,6 @@ def aggregate (b : Calls) : Budget.State :=
 
 def next (mine : Nat) (b : Calls) : Action → Calls
   | .check i => {b with checked := i :: b.checked}
-  | .abandon i => {b with checked := b.checked.erase i}
   | .issue i => {b with issued := b.issued+1, checked := b.checked.erase i, ready := if b.issued < Budget.limit then i :: b.ready else b.ready}
   | .pin i => if i = mine then {b with ready := b.ready.erase i, pinned := true}
       else {b with ready := b.ready.erase i, others := i :: b.others}
@@ -44,7 +42,7 @@ def next (mine : Nat) (b : Calls) : Action → Calls
 
 def localStep (mine : Nat) (b : Calls) : Action → Prop
   | .check _ => b.issued < Budget.limit ∧ b.checked.length+1 ≤ Budget.threads
-  | .abandon i | .issue i => i ∈ b.checked
+  | .issue i => i ∈ b.checked
   | .pin i => i ∈ b.ready ∧ (i = mine → b.pinned = false)
   | .unpin i => if i = mine then b.pinned = true else i ∈ b.others
   | .seal | .skip => True
@@ -67,7 +65,7 @@ theorem legal_step {mine b a} (ok : localStep mine b a) :
     Budget.allowed (kind mine a) (aggregate b) := by
   cases a with
   | check => exact ok
-  | abandon | issue => exact positive ok
+  | issue => exact positive ok
   | pin i =>
     obtain ⟨mem,free⟩ := ok
     by_cases eq : i = mine
@@ -87,7 +85,6 @@ theorem commutes {mine b a} (ok : localStep mine b a) :
     aggregate (next mine b a) = Budget.advance (kind mine a) (aggregate b) := by
   cases a with
   | check | seal | skip => rfl
-  | abandon i => simp [kind,next,Budget.advance,aggregate,length_erase ok]
   | issue i =>
     by_cases h : b.issued < Budget.limit <;> simp [kind,next,Budget.advance,aggregate,length_erase ok,h]
   | pin i =>

@@ -165,5 +165,88 @@ theorem physical_histories {x} (ok : Legal x) :
         (∀ t l, heap (t+1) l = ((tr.log l).write t).getD (heap t l)) → heap = tr.atTime :=
   ⟨trace x,consistent ok,fun _ bi => action_at ok bi,fun heap init step => unique_heap _ heap init step⟩
 
+/-- Extend an execution by one later synchronization action. Action names are
+    stable; they can be assigned in any order in the initial finite prefix. -/
+structure Append (x y : Execution) : Prop where
+  size : y.count = x.count+1
+  initial : y.initial = x.initial
+  kept : ∀ i, i < x.count → y.action i = x.action i
+  order : ∀ i j, i < x.count → j < x.count → y.before i j = x.before i j
+  last : ∀ i, i < x.count → y.before i x.count
+
+private theorem tally_congr {p q : Nat → Bool} (n) (agree : ∀ i, i < n → p i = q i) :
+    tally p n = tally q n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp only [tally,ih (fun i hi => agree i (by omega)),agree n (by omega)]
+
+private theorem tally_full {p : Nat → Bool} (n) (allOn : ∀ i, i < n → p i) : tally p n = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [tally,ih (fun i hi => allOn i (by omega)),allOn n (by omega)]
+
+private theorem kept_rank {x y} (hy : Legal y) (ext : Append x y) {i} (hi : i < x.count) :
+    rank y i = rank x i := by
+  have sy := ext.size
+  have hn : y.before x.count i = false := by
+    cases h : y.before x.count i with
+    | false => rfl
+    | true =>
+      have cycle := hy.trans i x.count i (by omega) (by omega) (by omega) (ext.last _ hi) h
+      simp [hy.irrefl i (by omega)] at cycle
+  simp [rank,sy,tally,hn,tally_congr x.count (fun j hj => ext.order j i hj hi)]
+
+private theorem last_rank {x y} (hy : Legal y) (ext : Append x y) : rank y x.count = x.count := by
+  have sy := ext.size
+  simp [rank,sy,tally,tally_full x.count ext.last,hy.irrefl x.count (by omega)]
+
+private theorem kept_events {x y} (hx : Legal x) (hy : Legal y) (ext : Append x y)
+    {t} (within : t < x.count) : (trace y).event t = (trace x).event t := by
+  cases ey : (trace y).event t with
+  | some e =>
+    obtain ⟨i,bi,rk,act⟩ := event_id ey
+    have sy := ext.size
+    have old : i < x.count := by
+      by_cases good : i < x.count
+      · exact good
+      · have eq : i = x.count := by omega
+        rw [eq,last_rank hy ext] at rk
+        omega
+    rw [kept_rank hy ext old] at rk
+    rw [←rk,action_at hx old,←ext.kept i old,act]
+  | none =>
+    cases ex : (trace x).event t with
+    | none => rfl
+    | some e =>
+      obtain ⟨i,bi,rk,act⟩ := event_id ex
+      rw [←rk,←kept_rank hy ext bi,action_at hy (by have := ext.size; omega),ext.kept i bi,act] at ey
+      contradiction
+
+theorem prefix_heap {x y} (hx : Legal x) (hy : Legal y) (ext : Append x y) (t)
+    (within : t ≤ x.count) (l : Loc) : (trace y).atTime t l = (trace x).atTime t l := by
+  induction t with
+  | zero => exact congrFun ext.initial l
+  | succ n ih =>
+    have w : ((trace y).log l).write n = ((trace x).log l).write n := by
+      simp only [Trace.log,kept_events hx hy ext (show n < x.count by omega)]
+    change (((trace y).log l).write n).getD ((trace y).atTime n l) = (((trace x).log l).write n).getD ((trace x).atTime n l)
+    rw [w,ih (by omega)]
+
+/-- In an execution given by an unbounded chain of finite synchronization
+    prefixes, no continuation changes the reconstructed heap of any old prefix. -/
+theorem continuation_heap (xs : Nat → Execution) (ok : ∀ n, Legal (xs n))
+    (ext : ∀ n, Append (xs n) (xs (n+1))) (n k t : Nat) (within : t ≤ (xs n).count) (l) :
+    (trace (xs (n+k))).atTime t l = (trace (xs n)).atTime t l := by
+  have size (j) : (xs (n+j)).count = (xs n).count+j := by
+    induction j with
+    | zero => rfl
+    | succ j ih => rw [←Nat.add_assoc n j 1,(ext (n+j)).size,ih]; omega
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    exact (prefix_heap (ok _) (ok _) (ext (n+k)) t (by rw [size]; omega) l).trans ih
+
+#print axioms continuation_heap
 #print axioms physical_histories
 end RefTracker.Bridge.JMM

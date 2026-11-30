@@ -24,7 +24,7 @@ def outcome (tr : Joint.Trace) (cell pc t : Nat) : Prop :=
 theorem closing_origin {p : Path} (path : p ∈ retirePaths) (won : Contracts.wins p)
     {x : JMM.Execution} (legal : JMM.Legal x) (f : Receiver.Frame (JMM.trace x)) (tick : Nat → Nat)
     (cmd : Nat → ReturnExecution.Cmd)
-    (enabled : ∀ t, ReturnExecution.enabled (ReturnExecution.state cmd t) (cmd t))
+    (enabled : ∀ pc, decision p pc → ∀ t, t ≤ tick pc → ReturnExecution.enabled (ReturnExecution.state cmd t) (cmd t))
     (captured : cmd f.load = .capture)
     (actual : ∀ pc, decision p pc → cmd (tick pc) = ReturnExecution.decisionCmd pc)
     (interval : ∀ pc, decision p pc → f.load < tick pc ∧
@@ -45,7 +45,7 @@ theorem closing_origin {p : Path} (path : p ∈ retirePaths) (won : Contracts.wi
       (ReturnExecution.state cmd f.load).generation = (ReturnExecution.state cmd (tick pc)).generation ∧
       outcome (JMM.trace x) f.cell pc (tick pc) := by
     obtain ⟨before,through⟩ := interval pc w
-    refine ⟨Retirement.pending_origin (ReturnExecution.pending_from_capture cmd enabled captured before through),?_⟩
+    refine ⟨Retirement.pending_origin (ReturnExecution.pending_from_capture cmd (fun j hj => enabled pc w j (by omega)) captured before through),?_⟩
     obtain ⟨e,old,evt,_,_,_,loc,act⟩ := binding pc w
     by_cases h : pc = 54
     · simp only [effectAt,if_pos h] at act loc
@@ -59,7 +59,7 @@ theorem closing_origin {p : Path} (path : p ∈ retirePaths) (won : Contracts.wi
       simpa [outcome,h] using And.intro (res.1.mp rfl) res.2
   have both (pc) (w : decision p pc) := by
     have f := finish pc w
-    have post := ReturnExecution.decision_post cmd (tick pc) pc (enabled _) (actual pc w)
+    have post := ReturnExecution.decision_post cmd (tick pc) pc (enabled pc w _ (Nat.le_refl _)) (actual pc w)
     rw [←f.1] at post
     exact And.intro f.1 (And.intro f.2 post)
   rcases Contracts.winning_site path won with s | w | w

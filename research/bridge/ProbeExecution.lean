@@ -5,8 +5,8 @@ namespace RefTracker.Bridge.ProbeCalls
 open Joint
 
 /-- A transition is identified by the actual receiver, atomic operands and
-    dynamic invocation. An unrecorded fault exit may discard a pending precheck.
-    It has no write to either field. -/
+    dynamic invocation. A precheck that never issues a ticket
+    has no effect on either field. -/
 def quiet (tr : Trace) (c t : Nat) :=
   (tr.log (.pins c)).write t = none ∧ (tr.log (.starts c)).write t = none
 
@@ -19,7 +19,7 @@ def Recorded (tr : Trace) (c t : Nat) : Action → Prop
   | .pin id => ∃ w, EventAt tr t id (.pins c) (.add w 1)
   | .unpin id => ∃ w, EventAt tr t id (.pins c) (.add w (-1))
   | .seal => ∃ id w, EventAt tr t id (.pins c) (.bitOr w PhysicalPins.mask)
-  | .skip | .abandon _ => quiet tr c t
+  | .skip => quiet tr c t
 
 private theorem other {tr t id l op} (evt : EventAt tr t id l op) {m} (diff : l ≠ m) :
     (tr.log m).write t = none := by
@@ -30,7 +30,7 @@ private theorem raw {tr c t a} (mine : Nat) (evt : Recorded tr c t a) :
     Budget.Row tr (.pins c) t (Budget.pinOp (kind mine a)) ∧
     Budget.Row tr (.starts c) t (if kind mine a = .ticket then .plus else .none) := by
   cases a with
-  | abandon | skip => exact evt
+  | skip => exact evt
   | check id =>
     obtain ⟨w,_,atE⟩ := evt
     refine ⟨other atE (by intro h; cases h),?_⟩
@@ -73,7 +73,7 @@ private theorem local_of_raw {tr c t a b mine} (ordered : Consistent tr)
     rw [loc,same] at seen
     apply And.intro _ ok
     exact (Budget.gate_exact good).mp ((Value.word.inj seen).symm ▸ accepted)
-  | abandon | issue | pin | unpin | seal | skip => exact ok
+  | issue | pin | unpin | seal | skip => exact ok
 
 private theorem prefixes {tr : Trace} (ordered : Consistent tr) (c mine : Nat) (as : Nat → Action)
     (zero : tr.initial (.starts c) = .word 0) (ev : ∀ t, Recorded tr c t (as t))

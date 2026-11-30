@@ -48,7 +48,7 @@ private theorem counter_step (k) (s : State) (g : Good s) (legal : allowed k s) 
   have cap : s.pins.count+1 < PhysicalPins.H := by omega
   have fits : s.pins.count < PhysicalPins.H := by omega
   cases k with
-  | check | abandon | ticket | skip => rfl
+  | check | ticket | skip => rfl
   | ownPin =>
     obtain ⟨_,free⟩ := legal
     have count : (advance .ownPin s).pins.count = s.pins.count+1 := by simp [advance,Slots.count,free]

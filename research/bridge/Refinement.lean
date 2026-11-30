@@ -3,6 +3,7 @@ import OwnedCounter
 import Reutilisation
 import Synchronization
 import ProbeDecoder
+import CapturedReceiver
 
 namespace RefTracker.Bridge
 
@@ -180,7 +181,7 @@ private theorem clear_precedes_sample (k : Key) : (fieldCleared k).1 < 166 := by
 
 /-- The call binding names actual synchronization actions, including the field
     read inside matches. Local branches do not need synchronization timestamps. -/
-structure Sites (x : JMM.Execution) where
+structure Sites (x : JMM.Execution) extends Receiver.Frame (JMM.trace x) where
   index : Nat → Nat
   fits : ∀ pc, index pc < x.count
 
@@ -238,31 +239,37 @@ theorem credit_before_joint_rearm
     {p r : Path} (probe : p ∈ probePaths) (retire : r ∈ retirePaths)
     (adds : uses p "faa" "RIGHTS") (reuses : uses r "set" "RIGHTS")
     (x : JMM.Execution) (legal : JMM.Legal x) (a b : Sites x)
-    (q : Key) (consistentKey : consistentRetirement r q) (item c : Nat)
+    (q : Key) (consistentKey : consistentRetirement r q) (itemEq : b.item = a.item) (cellEq : b.cell = a.cell)
     (probeOrder : ∀ i j u v, has p i u → has p j v → i < j →
       (i = 38 ∧ j = 86 ∨ i = 161 ∧ j = 208) → x.program (a.index i) (a.index j))
     (retireOrder : ∀ i j u v, has r i u → has r j v → i < j →
       (i = (fieldCleared q).1 ∧ j = 166 ∨ i = 166 ∧ j = 201) → x.program (b.index i) (b.index j))
-    (mine : Nat)
-    (tickets : x.initial (.starts c) = .word 0) (init : x.initial (.pins c) = .word 0)
-    (supported : ProbeCalls.Supported x c)
-    (calls : ∀ t, ProbeCalls.Discipline mine (ProbeCalls.book mine (ProbeCalls.stream x c) t) (ProbeCalls.stream x c t))
-    (start : ProbeCalls.stream x c (a.tick 38) = .pin mine)
-    (stop : ∀ t, ProbeCalls.stream x c t = .unpin mine → t = a.tick 208)
+    (tickets : x.initial (.starts a.cell) = .word 0) (init : x.initial (.pins a.cell) = .word 0)
+    (supported : ProbeCalls.Supported x a.cell)
+    (calls : ∀ t, ProbeCalls.InvocationRules x a.cell a.call t)
+    (start : ProbeCalls.stream x a.cell (a.tick 38) = .pin a.call)
+    (stop : ∀ t, ProbeCalls.stream x a.cell t = .unpin a.call → t = a.tick 208)
     (matched : has p 86 revalidate → has p 89 (op "ifne yes" [atom "@86"]) →
-      ∃ e v, (JMM.trace x).event (a.tick 86) = some e ∧ e.loc = keySlot item q ∧
+      ∃ e v, (JMM.trace x).event (a.tick 86) = some e ∧ e.call = a.call ∧ e.thread = a.thread ∧ e.loc = keySlot a.item q ∧
         e.access = .read v ∧ testedValue q v = some true)
     (hidden : clears r q → ∃ e, (JMM.trace x).event (b.tick (fieldCleared q).1) = some e ∧
-      e.loc = keySlot item q ∧ e.access = .write (clearedKeyValue q))
+      e.call = b.call ∧ e.thread = b.thread ∧ e.loc = keySlot b.item q ∧ e.access = .write (clearedKeyValue q))
     (sampled : has r 166 sample → has r 171 zeroBranch → ∃ e,
-      (JMM.trace x).event (b.tick 166) = some e ∧ e.loc = .pins c ∧ e.access = .read (.word 0))
+      (JMM.trace x).event (b.tick 166) = some e ∧ e.call = b.call ∧ e.thread = b.thread ∧ e.loc = .pins b.cell ∧ e.access = .read (.word 0))
+    (faa : has p 161 credit → ∃ e old, Receiver.executes (JMM.trace x) a.toFrame (a.tick 161) 161 credit e ∧
+      e.access = .add old 2)
+    (reset : has r 201 rearm → ∃ e, Receiver.executes (JMM.trace x) b.toFrame (b.tick 201) 201 rearm e ∧
+      e.access = .write (.word 2))
     (fresh : ∀ t, b.tick (fieldCleared q).1 < t → t < a.tick 86 →
-      ((JMM.trace x).log (keySlot item q)).write t ≠ some (expectedValue q)) :
-    a.tick 161 < b.tick 201 := by
+      ((JMM.trace x).log (keySlot a.item q)).write t ≠ some (expectedValue q)) :
+    a.tick 161 < b.tick 201 ∧
+      (∃ w, (JMM.trace x).atTime (a.tick 161) (.rights a.cell) = .word w ∧
+        (JMM.trace x).atTime (a.tick 161+1) (.rights a.cell) = .word (w+2)) ∧
+      (JMM.trace x).atTime (b.tick 201+1) (.rights a.cell) = .word 2 := by
   let tr := JMM.trace x
   have ok := JMM.consistent legal
-  obtain ⟨ledger,rows⟩ := ProbeCalls.reconstruct legal c mine _ _ (ProbeCalls.stream x c) tickets
-    (ProbeCalls.records_of_execution c supported) calls start stop
+  obtain ⟨ledger,rows⟩ := ProbeCalls.reconstruct legal a.cell a.call _ _ (ProbeCalls.stream x a.cell) tickets
+    (ProbeCalls.records_of_execution a.cell supported) (fun t => ProbeCalls.discipline_of_invocations (calls t)) start stop
   have hp := List.all_eq_true.mp extracted_probe p probe
   have hr := List.all_eq_true.mp extracted_retire r retire
   simp only [adds, reuses, Bool.not_true, Bool.false_or] at hp hr
@@ -270,12 +277,22 @@ theorem credit_before_joint_rearm
   rcases hp with ⟨⟨⟨⟨⟨⟨⟨_, pinAt⟩, _⟩, _⟩, checkAt⟩, passAt⟩, addAt⟩, outAt⟩
   rcases hr with ⟨⟨⟨⟨_, _⟩, sampleAt⟩, zeroAt⟩, rearmAt⟩
   have clearAt := active_key_clear q retire reuses consistentKey
-  obtain ⟨rd,v,rdAt,rdLoc,rdOp,success⟩ := matched checkAt passAt
-  obtain ⟨wr,wrAt,wrLoc,wrOp⟩ := hidden clearAt
-  obtain ⟨sm,smAt,smLoc,smOp⟩ := sampled sampleAt zeroAt
+  obtain ⟨rd,v,rdAt,_,_,rdLoc,rdOp,success⟩ := matched checkAt passAt
+  obtain ⟨wr,wrAt,_,_,wrLoc,wrOp⟩ := hidden clearAt
+  obtain ⟨sm,smAt,_,_,smLoc,smOp⟩ := sampled sampleAt zeroAt
+  rw [itemEq] at wrLoc
+  rw [cellEq] at smLoc
+  obtain ⟨inc,w,added,incOp⟩ := faa addAt
+  obtain ⟨incAt,incLoc⟩ := Receiver.on_saved added (by rfl)
+  obtain ⟨res,store,resOp⟩ := reset rearmAt
+  obtain ⟨resAt,resLoc⟩ := Receiver.on_saved store (by rfl)
+  have pair := Joint.add_result ok incAt incOp
+  have storeWord := Joint.update_same resAt
+  rw [resOp,resLoc] at storeWord
+  refine ⟨?_,⟨w,incLoc ▸ pair⟩,by simpa [cellEq,Joint.Access.written] using storeWord⟩
   have read := Joint.read_value ok rdAt (v:=v) (by simp [rdOp,Joint.Access.old])
   rw [rdLoc,(tested_value _ _).mp success] at read
-  have writes : ((JMM.trace x).log (keySlot item q)).write (b.tick (fieldCleared q).1) = some (clearedKeyValue q) := by
+  have writes : ((JMM.trace x).log (keySlot a.item q)).write (b.tick (fieldCleared q).1) = some (clearedKeyValue q) := by
     simp [Joint.Trace.log,wrAt,wrLoc,wrOp,Joint.Access.written]
   have prior : a.tick 86 < b.tick (fieldCleared q).1 := by
     by_cases before : a.tick 86 < b.tick (fieldCleared q).1
@@ -287,7 +304,7 @@ theorem credit_before_joint_rearm
       rw [rdOp] at wrOp
       contradiction
     have after : b.tick (fieldCleared q).1 + 1 ≤ a.tick 86 := by omega
-    have invisible := Reuse.stable ((JMM.trace x).log (keySlot item q)) (· ≠ expectedValue q) after
+    have invisible := Reuse.stable ((JMM.trace x).log (keySlot a.item q)) (· ≠ expectedValue q) after
       (by simpa [Reuse.before,writes] using hiddenValue q)
       (fun t v lo hi w eq => fresh t lo hi (eq ▸ w))
     exact (invisible read).elim
@@ -297,7 +314,7 @@ theorem credit_before_joint_rearm
   have r1 := b.earlier legal (retireOrder _ _ _ _ sampleAt rearmAt (by decide) (by simp))
   by_cases before : a.tick 161 < b.tick 201
   · exact before
-  · have blocked := Budget.protected_sample ledger tr ok c init rows (t:=b.tick 166) (by omega) (by omega)
+  · have blocked := Budget.protected_sample ledger tr ok a.cell init rows (t:=b.tick 166) (by omega) (by omega)
     have zero := Joint.read_value ok smAt (v:=.word 0) (by simp [smOp,Joint.Access.old])
     exact (blocked (smLoc ▸ zero)).elim
 

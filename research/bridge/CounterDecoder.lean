@@ -206,23 +206,37 @@ theorem invisible_handoff (x : JMM.Execution) (frames : Frames) (cell t a b : Na
 /-- Two readers observed four raw units. One CAS debits the first reader. The
     second reader misses, subtracts, closes zero and rearms before dispatch. -/
 private def twoReaders : Trace :=
-  let event (id pc : Nat) (op : Access) : Joint.Event := ⟨id,id,pc,.rights 0,op⟩
+  let event (id pc : Nat) (op : Access) : Joint.Event := ⟨if id = 30 then 10 else id,id,pc,.rights 0,op⟩
   ⟨fun _ => .word 2, fun t => [
-    event 10 53 (.add 2 2),
+    event 30 53 (.add 2 2),
     event 10 6 (.read (.word 4)), event 20 6 (.read (.word 4)),
     event 10 83 (.cas (.word 4) (.word 4) (.word 2) true),
     event 20 83 (.cas (.word 2) (.word 4) (.word 2) false),
     event 20 103 (.add 2 (-2)), event 20 123 (.cas (.word 0) (.word 0) (.word 1) true),
     event 20 201 (.write (.word 2))][t]?⟩
 
-private def labels : Frames := ⟨id,fun _ => false⟩
+private def labels : Frames := ⟨fun call => if call = 30 then 10 else call,fun _ => false⟩
 
-example : (decode twoReaders labels 0 0
-    ([.sync, .handoff 10 20] ++ List.replicate 7 .sync ++ [.dispatch 20])).map Subtype.val = some [
+private def readback := (decode twoReaders labels 0 0
+    ([.sync, .handoff 10 20] ++ List.replicate 7 .sync ++ [.dispatch 20])).map Subtype.val
+
+example : readback = some [
     .instruction ⟨.retain 10 1,2⟩, .instruction ⟨.handoff 10 20,4⟩,
     .instruction ⟨.fast 10 10 4,4⟩, .instruction ⟨.fast 20 20 4,2⟩,
     .instruction ⟨.subtract 20 20,2⟩, .instruction ⟨.zeroCAS 20,0⟩,
     .instruction ⟨.rearm,1⟩, .callback 20] := rfl
+
+private def firstReturn : JavaReturns.Call :=
+  ⟨releasePaths.get ⟨0,by decide⟩,retirePaths.get ⟨8,by decide⟩,10,10,⟨4,4,0,0⟩,
+   List.get_mem _ _ _,List.get_mem _ _ _,rfl,by exact ⟨rfl,rfl⟩⟩
+
+private def lastReturn : JavaReturns.Call :=
+  ⟨releasePaths.get ⟨1,by decide⟩,retirePaths.get ⟨1,by decide⟩,20,20,⟨4,2,2,0⟩,
+   List.get_mem _ _ _,List.get_mem _ _ _,rfl,by exact ⟨by decide,rfl,rfl⟩⟩
+
+-- The two reconstructed strands match actual compiled parent and child paths.
+example : readback.map (ReturnProjection.strand 10) = some (CallbackPrefix.events firstReturn) := rfl
+example : readback.map (ReturnProjection.strand 20) = some (CallbackPrefix.events lastReturn) := rfl
 
 -- An unexpected write cannot disappear into the gaps between two returns.
 example : tick ⟨fun _ => .word 2,fun _ => some ⟨0,0,82,.rights 0,.write (.word 2)⟩⟩ labels 0 0 = none := rfl

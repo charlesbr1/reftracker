@@ -76,6 +76,35 @@ public final class ExceptionalPins {
         var rights = field(cell.getClass(), "rights");
         var starts = field(cell.getClass(), "starts");
         long limit = 1L << 62;
+        if (scenario.equals("next-key") || scenario.equals("old-key")) {
+            boolean next = scenario.equals("next-key");
+            var lookup = launch("old", () -> item.acquireReference(next ? "B" : "A"));
+            parked(); // The caller captured A's cell but has not read the id yet.
+            item.releaseReference();
+            item.setCheckoutId("B");
+            check(current.get(item) == cell && item.callbacks == 1, "expected in-place reuse");
+            resumeOld();
+            check(lookup.get(15, TimeUnit.SECONDS) == next, "lookup crossed the id boundary incorrectly");
+            item.releaseReference();
+            if (next) {
+                check(item.callbacks == 1 && "B".equals(item.id), "B lost its lookup right");
+                item.releaseReference();
+            }
+            check(item.callbacks == 2, "expected one callback for each checkout");
+            System.out.println("Same cell: delayed lookup for " + (next ? "B acquired B." : "A was refused."));
+            return;
+        }
+        if (scenario.equals("dispatch")) {
+            boolean delivered = launch("dispatch", () -> {
+                try { item.releaseReference(); }
+                catch (InternalError err) { return err == FAULT; }
+                return false;
+            }).get(15, TimeUnit.SECONDS);
+            check(delivered && item.callbacks == 0 && item.id == null && rights.getLong(cell) == 2,
+                    "expected retired A, ready word and no dispatch after the injected error");
+            System.out.println("Final right consumed; an error before the callback leaves zero dispatches.");
+            return;
+        }
         if (scenario.equals("tickets")) {
             starts.setLong(cell, limit - 1);
             var old = launch("old", () -> item.acquireReference("A"));
@@ -185,6 +214,15 @@ public final class ExceptionalPins {
                             }
                             case "reftracker.RefTracker" -> {
                                 switch (scenario) {
+                                    case "next-key", "old-key" -> breakpoint(requests, type, "acquireById", 9);
+                                    case "dispatch" -> {
+                                        var method = type.methodsByName("releaseReference", "()V").get(0);
+                                        check(Byte.toUnsignedInt(method.bytecodes()[4]) == 0x99,
+                                                "expected ifeq after tryRetire");
+                                        var bp = requests.createBreakpointRequest(method.locationOfCodeIndex(4));
+                                        bp.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+                                        bp.enable();
+                                    }
                                     case "single" -> breakpoint(requests, type, "acquireById", 41);
                                     case "credit" -> {
                                         breakpoint(requests, type, "acquireById", 68);
@@ -200,7 +238,7 @@ public final class ExceptionalPins {
                                 }
                             }
                             case "reftracker.ExceptionalPins" -> {
-                                if (!scenario.equals("single")) breakpoint(requests, type, "resumeOld", 0);
+                                if (!scenario.equals("single") && !scenario.equals("dispatch")) breakpoint(requests, type, "resumeOld", 0);
                                 if (scenario.equals("close")) breakpoint(requests, type, "resumeNew", 0);
                             }
                             default -> throw new AssertionError("unexpected class: " + type.name());
@@ -209,8 +247,9 @@ public final class ExceptionalPins {
                         String actor = hit.thread().name();
                         long pc = hit.location().codeIndex();
                         String method = hit.location().method().name();
-                        if (method.equals("acquireById") && ((actor.equals("fault") && pc == 41) ||
-                                (actor.equals("abandon") && pc == 68))) {
+                        if ((method.equals("releaseReference") && actor.equals("dispatch") && pc == 4)
+                                || (method.equals("acquireById") && ((actor.equals("fault") && pc == 41)
+                                || (actor.equals("abandon") && pc == 68)))) {
                             if (actor.equals("fault")) {
                                 var frame = hit.thread().frame(0);
                                 var pinned = (ObjectReference) frame.getValue(frame.visibleVariableByName("cell"));
@@ -222,7 +261,7 @@ public final class ExceptionalPins {
                         } else if (method.equals("resumeOld") || method.equals("resumeNew")) {
                             parked.remove(method.equals("resumeOld") ? "old" : "new").resume();
                         } else if ((actor.equals("old") || actor.equals("new")) &&
-                                (pc == 161 || pc == OWNED_CLOSE_CAS || pc == ZERO_CLOSE_CAS ||
+                                (pc == 9 || pc == 161 || pc == OWNED_CLOSE_CAS || pc == ZERO_CLOSE_CAS ||
                                         method.equals("admitProbe"))) {
                             check(parked.put(actor, events) == null, "actor already parked");
                             hold = true;

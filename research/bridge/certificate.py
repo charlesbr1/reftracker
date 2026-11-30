@@ -7,7 +7,8 @@ def state(pc, stack, loc):
 
 
 def render(name, code, handlers, initial, graph):
-    lines = ['import JvmPaths', 'import Lifted', 'namespace RefTracker.Bridge', 'open Jvm',
+    imports = ['import JavaReturns'] if name == 'release' else []
+    lines = ['import JvmPaths', 'import Lifted', *imports, 'namespace RefTracker.Bridge', 'open Jvm',
              'set_option maxRecDepth 16000', 'set_option maxHeartbeats 2400000',
              'private def code : Code']
     offsets = list(code)
@@ -73,5 +74,23 @@ def render(name, code, handlers, initial, graph):
             'theorem postPinCleanup : (injected.bind (straight step 12)) = some [',
             '  (224,.app "faa" [.atom "PINS",.atom "@1",.atom "-1"]),',
             '  (229,.app "athrow" [.atom "fault"])] := by rfl'])
+    if name == 'release':
+        # The graph labels are generated; locate the actual singleton frames.
+        frames = {cfg[0]: f'c{idx}' for cfg, idx in ids.items()}
+        lines.extend([
+            f'private def interrupted := faultAt code [{hs}] 4',
+            'private def aborted : Path := [(1,.app "retire" [.atom "this"]),',
+            '  (4,.app "throws" [.atom "fault"])]',
+            '/-- The sole keyed return can win the CAS and rearm the cell. An error in',
+            '    its parent after that normal child return can terminate it with zero dispatches. -/',
+            'theorem electedWithoutDispatch : ∃ child ∈ retirePaths,',
+            '    JavaReturns.form child = .fast true ∧ Contracts.wins child = true ∧',
+            '    child.contains (201,.app "set" [.atom "RIGHTS",.atom "@1",.atom "2"]) = true ∧',
+            f'    Executes interrupted {frames[0]} aborted ∧ JavaReturns.dispatches aborted = 0 := by',
+            '  refine ⟨retirePaths.get ⟨17,by decide⟩,List.get_mem _ _ (by decide),by decide,by decide,by decide,?_,rfl⟩',
+            f'  exact .next (c\' := {frames[1]}) (p := []) (by rfl) (.head _)',
+            f'    (.next (c\' := {frames[4]}) (p := [(1,.app "retire" [.atom "this"])])',
+            '      (by rfl) (.head _) (.stop (by rfl) (.head _)))',
+            '#print axioms electedWithoutDispatch'])
     lines.append('end RefTracker.Bridge')
     return '\n'.join(lines) + '\n'

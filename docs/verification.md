@@ -13,7 +13,9 @@ The Java suite also checks Javadoc, both README snippet sets, public binary link
 
 ## What Lean verifies
 
-The Lean model derives a shared heap from the recorded synchronization actions. For a checkout attributed to that trace, it tracks transfers and returns. When those calls complete and all rights are returned, exactly one invocation dispatches the recycle callback. Each dispatch is tied to the winning instruction of the same invocation. Suspending that caller between the final return and the dispatch can delay the callback.
+The Lean model derives a shared heap from the recorded synchronization actions. For a checkout attributed to that trace, it tracks transfers and returns. When those calls complete and all rights are returned, exactly one invocation dispatches the recycle callback. Each dispatch is tied to the winning instruction of the same invocation. An injected VM error after the election and before the callback terminates the caller with zero callback attempts. A throw from inside the callback counts as one attempt.
+
+With a lookup paused after loading the counter cell, the Java tests recycle A and publish B on the same cell. The old A lookup fails. A lookup for B succeeds and delays B’s callback until its right is returned. Cloning a tracker through a `Cloneable` subclass also gives the copy its own counter and clears its key.
 
 The bridge checks the compiled library and tests that deliberate bytecode changes invalidate the corresponding checks. The theorems state the ownership and execution assumptions, including the conditions for attributing an observed call to a checkout. [Theorems, assumptions and reproduction](../research/bridge/README.md)
 
@@ -36,7 +38,9 @@ La suite Java vérifie aussi la Javadoc, les extraits des deux README, la liaiso
 
 ### Ce que vérifie Lean
 
-Le modèle Lean reconstruit un tas partagé à partir des actions de synchronisation observées. Pour un emprunt que la trace permet d’identifier, il suit les transferts et les restitutions. Une fois les appels terminés et tous les droits rendus, un seul appel déclenche le callback de recyclage. Chaque déclenchement correspond à l’instruction gagnante du même appel. Un thread suspendu entre le dernier retour et le déclenchement peut différer le callback.
+Le modèle Lean reconstruit un tas partagé à partir des actions de synchronisation observées. Pour un emprunt que la trace permet d’identifier, il suit les transferts et les restitutions. Une fois les appels terminés et tous les droits rendus, un seul appel déclenche le callback de recyclage. Chaque déclenchement correspond à l’instruction gagnante du même appel. Une erreur de la JVM injectée après l’élection et avant le callback termine l’appel avec zéro tentative. Si le callback lui-même lève une exception, la tentative est comptée.
+
+Les essais Java suspendent une prise après le chargement de la cellule, recyclent A et publient B sur la même cellule. L’ancienne demande pour A échoue. Celle pour B réussit et retarde la restitution de B jusqu’au retour de ce droit. Un clone obtenu via une sous-classe `Cloneable` reçoit aussi un compteur indépendant, sans identifiant.
 
 Le pont vérifie la bibliothèque compilée. Des modifications délibérées du bytecode doivent faire échouer les contrôles correspondants. Les théorèmes précisent les hypothèses sur les droits et l’exécution, dont les conditions pour rattacher un appel observé à un emprunt. [Théorèmes, hypothèses et reproduction](../research/bridge/README.md#du-tracker-compilé-à-lean)
 

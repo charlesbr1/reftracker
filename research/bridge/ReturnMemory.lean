@@ -57,7 +57,7 @@ private theorem sub_word (w : Nat) (bound : w < modulus) :
   simp only [BitVec.toNat_sub,BitVec.toNat_ofNat,modulus,Nat.mod_mod,Nat.mod_eq_of_lt bound]
   rfl
 
-private theorem row_effect {tr c t r} (ok : Consistent tr) (row : observed tr c t r) :
+theorem row_effect {tr c t r} (ok : Consistent tr) (row : observed tr c t r) :
     tr.atTime t (.rights c) = .word (BitVec.ofNat 64 r.before) ∧
     tr.atTime (t+1) (.rights c) = .word (BitVec.ofNat 64 (wordAfter r.before r.op)) := by
   obtain ⟨a,w⟩ := r

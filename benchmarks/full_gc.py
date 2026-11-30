@@ -2,6 +2,7 @@
 import argparse
 import csv
 import gzip
+from itertools import permutations
 import os
 from pathlib import Path
 import re
@@ -58,10 +59,25 @@ def trial(jdk, classes, deps, out, rnd, collector, heap, interval, mode):
             len(full), requested, round(sum(pauses), 6), round(sum(full), 6), max(full, default=0))
 
 
+def schedule(pool_control):
+    if pool_control:
+        for rnd, modes in enumerate(permutations(('tracked', 'netty', 'gc')), 1):
+            for mode in modes:
+                yield rnd, 'Serial', 32, 0, mode
+        return
+    for i in range(4):
+        for collector, heap, interval in CASES[i:] + CASES[:i]:
+            modes = ('tracked', 'gc') if i % 2 == 0 else ('gc', 'tracked')
+            for mode in modes:
+                yield i + 1, collector, heap, interval, mode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--deps', type=Path, default=ROOT/'build/deps')
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--pool-control', action='store_true',
+                        help='Compare RefTracker, Netty and fresh frames under automatic Serial GC at 32 MiB.')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     jdk = Path(os.environ['JAVA_HOME'])/'bin'
@@ -75,14 +91,9 @@ def main():
         writer.writerow(('round', 'collector', 'heap_mib', 'request_every_batches', 'mode',
                          'start_ms', 'end_ms', 'elapsed_ns', 'frames', 'pauses', 'full_pauses',
                          'requested_full_pauses', 'pause_ms', 'full_ms', 'max_full_ms'))
-        for i in range(4):
-            cases = CASES[i:] + CASES[:i]
-            for collector, heap, interval in cases:
-                modes = ('tracked', 'gc') if i % 2 == 0 else ('gc', 'tracked')
-                for mode in modes:
-                    writer.writerow(trial(jdk, classes, deps, args.out, i + 1,
-                                          collector, heap, interval, mode))
-                    file.flush()
+        for case in schedule(args.pool_control):
+            writer.writerow(trial(jdk, classes, deps, args.out, *case))
+            file.flush()
 
 
 if __name__ == '__main__':

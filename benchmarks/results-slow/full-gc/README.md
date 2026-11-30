@@ -10,12 +10,25 @@ Four rounds ran sequentially, each case in a fresh JVM. The first strategy alter
 
 Throughput is the median of four per-JVM frame rates. Full GC counts are the range per JVM during measurement. The CSV also gives the summed duration of all logged GC pauses, the portion spent in Full GC and the longest Full GC per trial. The logs include startup and warmup. To reproduce the CSV counts, select pause completion timestamps in `(start_ms, end_ms]`. The timestamps have millisecond resolution. Concurrent cycles are excluded from pause time. The driver checks that all requested collections appear as `Pause Full (System.gc())` in the measured window. [Trial data](trials.csv) · [Java contract for System.gc()](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html#gc())
 
+## Same pool with Netty
+
+To separate reuse from the choice of reference counter, we repeated the automatic Serial GC case at 32 MiB in 18 fresh JVMs on the same machine. Each of the six rounds used a different permutation of RefTracker, Netty and fresh allocation. All variants used the same relay and delayed reader, batch size, warmup and measured work. Both pooled variants used the same queue implementation and stock of 16 frames. Netty 4.2.21.Final used `AbstractReferenceCounted.retain()` and `release()`. The RefTracker adapter assigned a cached text id at checkout. Neither path performed an id lookup.
+
+| Strategy | Median frames/s | Range across six JVMs | Full GCs per measured JVM |
+|---|---:|---:|---:|
+| RefTracker | 4,806 | 4,651–4,848 | 0 |
+| Netty | 4,823 | 4,706–4,845 | 0 |
+| Fresh allocation | 4,082 | 3,922–4,146 | 509–511 |
+
+Both pools outperformed fresh allocation in all six rounds and logged zero GC pauses in their measured windows. RefTracker led Netty three times. The paired difference in throughput relative to Netty ranged from −2.56% to +0.81%. The earlier four-round comparison and this six-round control are separate campaigns. [All 18 trials](pool-control/trials.csv) · [GC logs](pool-control/)
+
 ## Reproduce
 
 From the repository root, set `JAVA_HOME` to the JDK under test, then run into a new directory.
 
 ```sh
 python3 benchmarks/full_gc.py --out build/full-gc
+python3 benchmarks/full_gc.py --pool-control --out build/pool-control
 ```
 
 The driver downloads the pinned benchmark dependencies on first use, checks their digests, compiles the sources and writes one compressed GC log per JVM alongside `trials.csv`. [Runner and JVM flags](../../full_gc.py)

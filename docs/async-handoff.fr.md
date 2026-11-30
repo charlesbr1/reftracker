@@ -133,6 +133,8 @@ Les trames neuves allouent **130 à 132 Gio par minute** dans un tas de 64 Mio. 
 
 Les débits A et B comptent les messages entièrement traités pendant chaque minute. Le débit d’allocation est une estimation pour l’ensemble de la JVM (`ThreadMXBean`). Le journal unifié de G1 donne le nombre et la durée des pauses terminées pendant les intervalles mesurés, avec une horloge à la milliseconde. Le pourcentage de pause utilise les 120 s cumulées. Il exclut le travail concurrent du GC. Aucune collecte n’est forcée. La soumission attend la fin de chaque lot, donc le débit d’arrivée s’adapte au pipeline. L’essai mesure la pression d’allocation soutenue à cette concurrence, sans déterminer le débit d’arrivée maximal que G1 pourrait supporter. [48 intervalles de mesure](../benchmarks/results-slow/sustained/intervals.csv) · [Journaux G1](../benchmarks/results-slow/sustained) · [Boucle mesurée](../benchmarks/SustainedGc.java)
 
+L’essai Full GC reprend ce pipeline pour comparer les demandes explicites aux collectes déclenchées par les allocations. Un essai témoin sous Serial GC reprend le même pool avec le compteur Netty. [Protocole Full GC et journaux JVM](../benchmarks/results-slow/full-gc/)
+
 ## Quand la mémoire change le choix
 
 À **1 Mio**, avec **16 tâches retenues** et tous les droits du relais déjà rendus, la JVM indique environ **34 Mio** de tas occupé pour RefTracker et Netty, et **42 Mio** pour les deux stratégies de copie. Les quatre tableaux sources de l’anneau expliquent la charge utile vivante supplémentaire de la copie. Après vidage complet, le témoin GC revient à **1,7 Mio** de tas occupé, tandis que RefTracker garde **33,7 Mio** pour réemploi. G1 utilise ici des régions de 1 Mio. Un tableau de 1 Mio avec son en-tête occupe deux régions, ce qui explique que seize tableaux puissent représenter environ 32 Mio dans la comptabilité du tas. [G1 et les grands objets](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
@@ -152,7 +154,9 @@ python3 benchmarks/slow.py memory --out build/slow-memory
 python3 benchmarks/gc_windows.py --out build/gc-windows
 python3 benchmarks/text_fanout.py --out build/text-fanout.csv
 python3 benchmarks/sustained_gc.py --out build/sustained
-# Short run for the four largest sizes
+python3 benchmarks/full_gc.py --out build/full-gc
+python3 benchmarks/full_gc.py --pool-control --out build/pool-control
+# Essai court sur les quatre plus grandes tailles
 python3 benchmarks/slow.py throughput --sizes 131072 262144 524288 1048576 --rounds 1 --out build/large-smoke
 ```
 

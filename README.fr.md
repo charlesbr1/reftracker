@@ -2,15 +2,15 @@
 
 [English](README.md) · Français
 
-RefTracker partage une trame réutilisable entre workers Java. Le producteur la remplit une fois et le dernier lecteur la rend au pool.
+RefTracker permet à plusieurs workers Java de partager une **instance réutilisable** de votre pool. Chaque emprunt commence avec un droit d’utiliser cette instance. Un worker peut transmettre son droit à une autre tâche, ou en réserver un supplémentaire pour continuer à lire. Quand le dernier droit est rendu, la même instance est disponible pour un nouvel emprunt.
 
-**Le protocole direct de RefTracker est conçu pour être *garbage-less* en régime établi, avec 0 verrou, 0 allocation par tâche et 0 copie du contenu.** Chaque lecteur reçoit la même instance. Pour une trame d’octets, tous lisent le même tableau. Un *droit* l’autorise à les utiliser jusqu’à ce qu’il le transmette ou le rende. Le compteur utilise des opérations atomiques `VarHandle` et reste *wait-free* si ces primitives sont bornées. [Vérification du bytecode et de l’allocation](docs/verification.md)
+**Java 21+ · aucune dépendance à l’exécution.** Après initialisation, le transfert direct est *garbage-less*, avec **0 verrou, 0 allocation du tracker par tâche, 0 copie du contenu**. Le compteur est *wait-free* si les primitives atomiques sont bornées. Les propriétés de l’emprunt et du retour au pool dépendent de la file et du callback choisis. Les files de l’exemple prennent un verrou.
 
-Ces propriétés couvrent le transfert, le partage et la restitution d’un droit déjà détenu, après initialisation. Le pool et son callback ont leurs propres coûts. Les files `ArrayBlockingQueue` de l’exemple prennent un verrou. La prise facultative par id peut allouer une cellule de secours, et un `tryBorrow` réussi crée un handle.
+[Exécuter l’exemple](#compiler-et-vérifier) · [API](#api) · [Choix du pool](#choisir-selon-lusage) · [Benchmarks](#quand-la-tâche-lente-survit-à-sa-case-dans-lanneau) · [Vérification](docs/verification.md)
 
 ## Du pool à deux workers
 
-Le producteur prend une trame réutilisable, remplit ses 4 Kio et envoie la même instance à deux workers. Le premier lit l’en-tête, le second calcule une somme de contrôle. Chacun a sa propre file, donc **tous deux reçoivent la trame**. Le producteur peut poursuivre son travail dès la fin de l’envoi. Le pool minimal ci-dessous contient une trame. En préremplir plusieurs pour traiter plusieurs emprunts à la fois.
+Dans cet exemple, l’instance est une trame de 4 Kio. Le producteur l’emprunte, la remplit et envoie la même instance à deux workers. Le premier lit l’en-tête, le second calcule une somme de contrôle. Chacun a sa propre file, donc **tous deux reçoivent la trame**. Le producteur peut poursuivre son travail dès la fin de l’envoi. Le pool minimal ci-dessous contient une trame. En préremplir plusieurs pour traiter plusieurs emprunts à la fois.
 
 ```java
 var pool = new ArrayBlockingQueue<Frame>(1);
@@ -27,7 +27,7 @@ Arrays.fill(frame.bytes, (byte) 42);
 int sent = share(frame, readers);
 ```
 
-Ici, `start` lance un worker, `share` confie un droit à chaque file qui accepte la trame et `processOne` rend ce droit même si le traitement lève une exception. Ces trois fonctions appartiennent à l’exemple. Après `share`, le producteur doit acquérir un nouveau droit avant de réutiliser la trame. Une fois les deux droits rendus, le callback `release()` remet la trame dans le pool. [Exemple complet exécutable](examples/WorkerHandoff.java)
+Ici, `start` lance un worker, `share` confie un droit à chaque file qui accepte la trame et `processOne` rend ce droit même si le traitement lève une exception. Ces fonctions appartiennent à l’exemple, qui lance deux threads pour un envoi. Pour des envois répétés, réutiliser les workers et leurs files d’une trame à l’autre. Après `share`, le producteur doit acquérir un nouveau droit avant de réutiliser la trame. Une fois les deux droits rendus, le callback `release()` remet la trame dans le pool. [Exemple complet exécutable](examples/WorkerHandoff.java)
 
 ```java
 static int processOne(ArrayBlockingQueue<Frame> inbox, ToIntFunction<Frame> work)
@@ -41,9 +41,9 @@ static int processOne(ArrayBlockingQueue<Frame> inbox, ToIntFunction<Frame> work
 }
 ```
 
-**Comptage de références *wait-free*.** Passer un droit existant ne touche pas au compteur. Partager avec plusieurs lecteurs supplémentaires prend une seule mise à jour atomique pour tout le lot en cas de succès. Rendre un droit prend au plus trois lectures-modifications-écritures atomiques. Si chaque primitive atomique est bornée, chaque appel termine son comptage en un nombre borné de ses propres étapes, même si un autre worker s’arrête. Un worker arrêté conserve toutefois sa trame. Les files de l’exemple peuvent bloquer, notamment `pool.take()` si toutes les trames sont empruntées. [Hypothèses et vérification](docs/verification.md)
+Transmettre un droit demande **zéro mise à jour du compteur**. Un partage réussi avec plusieurs lecteurs demande une seule mise à jour atomique pour tout le lot. Rendre un droit prend au plus trois lectures-modifications-écritures atomiques. Le comptage peut se terminer même si un autre worker s’arrête. Le droit conservé par ce worker empêche toujours la remise au pool.
 
-**Zéro allocation par tâche est possible.** On peut préallouer les trames et réutiliser les workers et les cases des files. Le transfert direct de droits ne crée rien par tâche. Avec trois lecteurs persistants, nous avons mesuré **0 octet alloué** par le producteur et les lecteurs sur 50 000 publications et 150 000 retours après échauffement. Dans un autre essai sur des trames de 1 Mio, G1 a signalé **0 collecte** avec RefTracker et **58 à 60** avec des trames neuves par JVM, sur les quatre intervalles de mesure de 300 ms réunis. Le recyclage peut réduire les variations de latence liées au GC. En contrepartie, le pool conserve sa mémoire entre deux pointes. L’ordonnancement, les files, les pauses JVM et le traitement influent aussi sur la latence. Ces mesures de débit et d’allocation n’établissent ni délai maximal ni p99 de bout en bout. [Test d’allocation](research/validation/AllocDirect.java) · [Charge et observations du GC](docs/async-handoff.fr.md)
+Avec une instance préallouée et trois lecteurs persistants, le test d’allocation a mesuré **0 octet** sur le producteur et les lecteurs pendant 50 000 publications et 150 000 restitutions après échauffement. Un emprunt réussi par `tryBorrow` crée un handle. [Mesure d’allocation et paramètres de la JVM](docs/verification.md)
 
 ## Partager ou transmettre un droit
 
@@ -90,7 +90,7 @@ static boolean reportChecksum(Frame frame, String captureId, IntConsumer report)
 
 Choisir un id distinct de tout ancien emprunt du même objet qu’une demande en attente pourrait encore désigner. Relire l’id sur la trame au réveil du diagnostic désignerait l’emprunt actuel. Pour un traitement obligatoire, transmettre un droit réservé. Le transfert direct ne nécessite **aucun id**.
 
-L’id peut être une `String` ou un `long` primitif. Dans la sous-classe, appeler `setCheckoutId(captureId)` une fois, après avoir rempli la trame et avant de la publier. Tous les `long` sont utilisables, y compris zéro. `42L` et `"42"` désignent des clés distinctes. La comparaison utilise `==` sur les nombres et `String.equals` sur le texte. Elle n’appelle aucun code fourni par l’application. Conserver la séquence numérique évite le boxing et la conversion décimale. [Mesures sur les id](research/checkout-ids/README.md)
+L’id peut être une `String` ou un `long` primitif. Cet id désigne un emprunt précis de l’instance. Dans la sous-classe, appeler `setCheckoutId(captureId)` une fois, après l’initialisation et avant la publication. Tous les `long` sont utilisables, y compris zéro. `42L` et `"42"` désignent des clés distinctes. La comparaison utilise `==` sur les nombres et `String.equals` sur le texte. Elle n’appelle aucun code fourni par l’application. Conserver la séquence numérique évite le boxing et la conversion décimale. [Mesures sur les id](research/checkout-ids/README.md)
 
 ## Fournir son pool
 
@@ -115,7 +115,7 @@ static final class Frame extends RefTracker {
 }
 ```
 
-Créer les trames une fois et dimensionner ce pool pour les contenir toutes. À l’emprunt, le producteur possède un droit. Il initialise le contenu et, si la prise par id est utilisée, choisit un nombre ou une chaîne non nulle comme id avant de publier à travers un canal thread-safe. Dans `release()`, effacer les références aux données à abandonner **avant** de remettre la trame au pool. Un nouvel emprunt peut commencer aussitôt. Des écritures concurrentes dans la trame nécessitent leur propre synchronisation.
+L’application choisit la classe des instances et la taille du pool. Ici, `Frame` hérite directement de `RefTracker`. Dans le benchmark texte, l’instance suivie contient un `StringBuilder`. Créer les instances une fois et dimensionner le pool pour les contenir toutes. À l’emprunt, le producteur possède un droit. Il initialise le contenu et, si la prise par id est utilisée, choisit un nombre ou une chaîne non nulle comme id avant de publier à travers un canal thread-safe. Dans `release()`, effacer les références aux données à abandonner **avant** de remettre l’instance au pool. Un nouvel emprunt peut commencer aussitôt. Des écritures concurrentes dans l’instance nécessitent leur propre synchronisation.
 
 ## API
 
@@ -151,37 +151,38 @@ Le relais et le partage directs ne créent aucun objet de suivi par tâche. Un `
 | Objet partagé simple, aucun ancien emprunt à vérifier | Un compteur sous `synchronized` se relit facilement. Netty fournit `retain(n)` et `release()`. |
 | Buffers d’octets avec un stock prêt à l’emploi | Le `ByteBufferPool` de Jetty gère des buffers partageables dans le tas ou en mémoire directe. |
 | Emprunts exclusifs avec fabrique, limites et gestion des objets inactifs | Apache Commons Pool fournit ces politiques et le couple emprunt/retour. |
-| Destinataires choisis en cours de traitement ou trame conservée au-delà d’une étape | RefTracker suit chaque trame indépendamment. On peut transmettre un droit à chaque utilisateur, rendre les trames dans le désordre et vérifier un ancien id. |
+| Destinataires choisis en cours de traitement ou instance conservée au-delà d’une étape | RefTracker suit chaque emprunt indépendamment. Chaque utilisateur asynchrone reçoit un droit. Les instances peuvent revenir dans un ordre différent de celui des emprunts. La prise par id permet de rejeter une ancienne demande. |
 
 Si l’analyse de la trame 12 traîne, la trame 13 peut déjà revenir à son stock. Dans un anneau, un consommateur qui garde sa séquence en arrière peut finir par bloquer le producteur au prochain tour. S’il avance sa séquence tout en confiant le contenu d’une case à une tâche asynchrone, cette tâche a besoin d’une copie ou d’une garantie de durée de vie indépendante. L’anneau peut transporter une référence vers une trame suivie séparément. Le benchmark mesure précisément le coût de cette association. [Guide Disruptor](https://lmax-exchange.github.io/disruptor/user-guide/index.html) · [Netty](https://netty.io/4.2/api/io/netty/util/ReferenceCounted.html) · [Jetty](https://javadoc.jetty.org/jetty-12/org/eclipse/jetty/io/ByteBufferPool.html) · [Commons Pool](https://commons.apache.org/proper/commons-pool/apidocs/org/apache/commons/pool2/impl/GenericObjectPool.html)
 
 ## Quand la tâche lente survit à sa case dans l’anneau
 
-Le producteur publie dans un **Disruptor à quatre cases**. Le worker de l’anneau confie un calcul sur la trame à un thread plus lent, lit encore un octet après l’envoi et passe à la suite. Pour la première tâche de chaque fenêtre de 16, le banc attend que le producteur ait réutilisé sa case avant d’autoriser la lecture retardée. Les cinq variantes doivent retrouver la bonne séquence et la bonne somme des octets.
+Le producteur publie dans un anneau Disruptor de quatre cases. Un relais transmet la trame à un lecteur lent et continue de l’utiliser. La première lecture différée de chaque lot a lieu **après le réemploi de sa case dans l’anneau**. Chaque variante vérifie le numéro de séquence et la somme de contrôle de tous les octets. C’est le cas d’usage qui justifie de compter les droits entre threads.
 
-![Débit mesuré de 64 octets à 1 Kio](docs/charts/slow-small-fr.svg)
+| Charge | Résultat mesuré |
+|---|---|
+| 64 octets, transmission asynchrone | Les trames neuves arrivent en tête dans les quatre rondes, avec **1,72 M trames/s** contre **0,66 M** pour RefTracker. |
+| 1 Mio, transmission asynchrone | **2 388 trames/s** avec RefTracker, **2 408** avec Netty et **2 321** avec des trames neuves. Le classement varie selon la ronde. |
+| 1 Mio, après restitution des 16 trames | RefTracker conserve **33,7 Mio** de tas pour réemploi. Avec des trames neuves, la JVM redescend à **1,7 Mio** après collecte. |
 
-À 64 octets, les trames neuves avec GC atteignent **1,72 million de messages/s**, contre **0,66 million** avec RefTracker. Elles sont devant dans chacune des quatre rondes. À ces tailles, un pool peut coûter plus cher que l’allocation qu’il évite.
+Mesures sur MacBook Air M2 (4 cœurs performance et 4 efficacité, 16 Gio), HotSpot 27.0.1.1, G1 avec un tas de 256 Mio. Cette campagne sur douze tailles précède l’ajout des id numériques. Les essais GC ci-dessous utilisent la version actuelle. [Les cinq variantes, l’allocation et la mémoire](docs/async-handoff.fr.md) · [Diffusion fixe avec synchronized, Netty, Jetty et Disruptor](docs/benchmarks.fr.md)
 
-![Débit mesuré de 4 à 64 Kio](docs/charts/slow-medium-fr.svg)
+![Débits mesurés de 128 Kio à 1 Mio pour les cinq variantes](docs/charts/slow-large-fr.svg)
 
-À **1 Mio par trame**, RefTracker termine **2 388 messages/s**, Netty **2 408**, Disruptor copiant vers un tampon préalloué **2 402**, Disruptor allouant une copie neuve **2 346**, et les objets neufs partagés via le GC **2 321**. À cette taille, le sens de chaque écart avec RefTracker a changé selon la ronde. RefTracker et Netty évitent tous deux de copier la trame entière et d’allouer un autre tableau. Au débit mesuré, la copie neuve duplique environ 2,3 Gio de données par seconde. Le témoin GC évite lui aussi la copie, mais alloue un tableau neuf à chaque publication.
+<details>
+<summary>Débit des trames plus petites (64 octets à 64 Kio)</summary>
 
-![Débit en messages par seconde pour cinq variantes, de 128 Kio à 1 Mio, et écart relatif à RefTracker](docs/charts/slow-large-fr.svg)
+![Débit de 64 octets à 1 Kio](docs/charts/slow-small-fr.svg)
 
-Le balayage initial des douze tailles et les relevés mémoire correspondants précèdent les id numériques. Les deux essais ci-dessous utilisent le tracker actuel.
+![Débit de 4 à 64 Kio](docs/charts/slow-medium-fr.svg)
 
-**Pour la mémoire, la différence vient des tableaux qui restent vivants.** À 1 Mio avec 16 tâches en attente, RefTracker et Netty occupent environ 34 Mio de tas Java, contre 42 Mio pour les deux variantes à copie. Après restitution, RefTracker conserve 33,7 Mio pour réemploi et le témoin GC redescend à 1,7 Mio. Au même instant, leurs processus occupent environ 77 et 119 Mio de RAM résidente respectivement. Ce sont deux mesures différentes sur les mêmes JVM.
-
-Mesures sur MacBook Air M2 (4 cœurs performance + 4 efficacité, 16 Gio), macOS arm64, HotSpot 27.0.1.1 et G1. **12 tailles de 64 octets à 1 Mio**, quatre JVM de débit indépendantes par taille et par mode. Les tableaux précisent le coût d’allocation et distinguent la copie neuve de la copie préallouée. [Résultats, protocole et reproduction](docs/async-handoff.fr.md)
-
-Pour une **diffusion fixe** où les lecteurs finissent dans l’anneau, Disruptor peut réutiliser directement ses cases. L’essai antérieur à trois lecteurs mesurait, à 64 octets, 9,20 M messages/s pour l’anneau seul, 6,11 M/s avec RefTracker et 9,04 M/s pour les trames neuves confiées au GC. [Benchmark à destinataires fixes](docs/benchmarks.fr.md)
+</details>
 
 ## Quand le coût du GC devient visible
 
-Sur le même pipeline, avec des trames de **512 Kio** et un **tas G1 de 64 Mio**, RefTracker termine **4 803 messages/s** contre **4 334** avec des trames neuves. Le p99 du temps nécessaire pour terminer un lot de 16 est de **3,85 ms** avec le pool et **5,43 ms** avec les trames neuves. L’écart va dans le même sens dans les quatre rondes. JFR observe une pause globale pendant **8 160 des 8 192 lots** avec des trames neuves, contre **aucun lot** avec le pool. Ces pauses occupent **4,79 %** du temps écoulé de la variante neuve. L’allocation et l’initialisation des tableaux contribuent aussi au coût du chemin neuf.
+Avec des **trames de 512 Kio et un tas G1 de 64 Mio**, le p99 du temps de traitement d’un lot de 16 passe de **5,43 ms** avec des trames neuves à **3,85 ms** avec RefTracker. Le débit médian passe de **4 334 à 4 803 trames/s**. L’écart va dans le même sens dans les quatre rondes appariées. À 1 Kio, les trames neuves arrivent en tête en débit.
 
-Avec un tas de **256 Mio**, les p99 se rapprochent (3,90 et 4,20 ms). À **1 Kio** avec le tas de 64 Mio, le neuf garde l’avantage en débit (1,08 contre 1,02 million de messages/s). Le tas, la taille de trame et le nombre de messages en vol comptent pour reproduire ces résultats. [Mesures par taille et par tas](docs/async-handoff.fr.md#quand-g1-suspend-un-lot)
+Le producteur attend la fin de chaque lot. Ces mesures décrivent le traitement d’un lot lorsque les lecteurs régulent le débit. La latence d’une requête individuelle à débit d’arrivée imposé demanderait un essai distinct. Avec l’en-tête et des régions de 1 Mio, le tableau de 512 Kio franchit aussi le seuil des grands objets de G1. [Mesures JFR par tas et recouvrement avec les pauses](docs/async-handoff.fr.md#quand-g1-suspend-un-lot)
 
 ### Quand un Full GC se produit
 
@@ -196,15 +197,13 @@ Sur le **MacBook Air M2 (16 Gio, HotSpot 27.0.1.1)**, chaque JVM a transmis **32
 
 **Un Full GC imposé suspend aussi le pool.** Avec G1, un appel à `System.gc()` toutes les 2 048 trames, une fois les droits rendus, a provoqué les 16 Full GC prévus dans chaque JVM. La pause médiane par Full GC était de **1,53 ms avec RefTracker** et **1,48 ms avec des trames neuves**. Les 16 tableaux du pool restent accessibles entre les lots. Avec les appels explicites, le pool a mené en débit dans trois des quatre essais appariés.
 
-**Le gain vient des collectes que le recyclage permet d’éviter.** Sous Serial GC à 32 Mio, sans appel explicite, les Full GC ont occupé **9,0 %** du temps écoulé avec les trames neuves (médiane des quatre JVM). Le pool a terminé avec **14,8 % de débit en plus** et aucune pause GC enregistrée pendant la mesure. Avec G1 au même plafond, les trames neuves ont également terminé sans Full GC. Ce résultat mesure le bénéfice du réemploi sur cette charge et dépend du collecteur. [Protocole et journaux JVM](benchmarks/results-slow/full-gc/) · [Mesures par essai](benchmarks/results-slow/full-gc/trials.csv)
+**En mode automatique, le choix du collecteur compte.** Sous Serial GC à 32 Mio, sans appel explicite, les Full GC ont occupé **9,0 %** du temps écoulé avec les trames neuves (médiane des quatre JVM). Le pool a terminé avec **14,8 % de débit en plus** et aucune pause GC enregistrée pendant la mesure. Avec G1 au même plafond, les trames neuves ont également terminé sans Full GC. Ce résultat mesure le bénéfice du réemploi sur cette charge et dépend du collecteur. [Protocole et journaux JVM](benchmarks/results-slow/full-gc/) · [Mesures par essai](benchmarks/results-slow/full-gc/trials.csv)
+
+**Quelle part du gain vient du pool ?** Nous avons repris le test Serial GC avec le compteur de Netty et le même pool de 16 instances. Sur six rondes, le débit médian atteint **4 806 trames/s avec RefTracker, 4 823 avec Netty et 4 082 avec des trames neuves**. Chacun des deux pools arrive en tête trois fois. Aucun n’enregistre de pause GC pendant la mesure, tandis que les allocations neuves déclenchent de 509 à 511 Full GC par JVM. Le réemploi présente donc un intérêt sur cette charge. RefTracker permet en plus de vérifier un id d’emprunt, une fonctionnalité que cet essai de transmission directe ne sollicite pas. [Comparaison à trois et mesures brutes](benchmarks/results-slow/full-gc/README.md#same-pool-with-netty)
 
 ## Un pool de StringBuilder pour deux lecteurs
 
-Un producteur formate un enregistrement texte. Un worker lit le symbole, l’autre calcule la somme de contrôle du texte entier. Avec un corps de **32 caractères ASCII**, la concaténation Java `+` atteint **17,47 M messages/s** et alloue **96 octets/message**. Le pool de builders avec RefTracker atteint **4,86 M/s** et alloue **5,74 octets/message** sur le chemin complet. Pour ce petit message, conserver la simplicité d’une `String` immuable donne aussi un meilleur débit.
-
-Avec un corps de **16 384 caractères**, le pool traite **184 191 messages/s** pour **0,13 octet alloué/message**. Un builder local réutilisé dont on envoie le `toString()` atteint **185 890 messages/s** pour **16 448 octets/message**. Les débits sont proches et le pool évite de créer une copie immuable par envoi. Dans cette topologie à deux lecteurs fixes, un builder par case, réutilisé après leur passage, atteint **187 026 messages/s**. Le droit RefTracker devient intéressant si un autre worker peut conserver le texte après la libération de la case. [Les cinq variantes, les trois tailles et les collectes](docs/async-handoff.fr.md#partager-un-enregistrement-texte)
-
-Deux essais supplémentaires de **60 s continues** par variante donnent **168 et 171 Gio alloués** par le chemin `toString()` dans un tas de 128 Mio. G1 y passe **0,79 % et 0,76 %** du temps en pause. Aucune pause G1 enregistrée pour les builders du pool pendant leurs deux minutes de mesure. [Boucles longues, débits et journaux G1](docs/async-handoff.fr.md#une-minute-de-charge-continue)
+Pour des corps de 32 caractères, la concaténation Java atteint **17,47 M messages/s**, contre **4,86 M/s** pour les builders du pool. À 16 384 caractères, réutiliser un builder local et envoyer son `toString()` donne **185 890 messages/s**, contre **184 191** avec les builders du pool. Les deux chemins allouent respectivement **16 448** et **0,13 octet/message**. Réduire l’allocation peut avoir un intérêt même lorsque les débits sont proches. [Cinq variantes et essais de 60 secondes](docs/async-handoff.fr.md#partager-un-enregistrement-texte)
 
 ## Compiler et vérifier
 

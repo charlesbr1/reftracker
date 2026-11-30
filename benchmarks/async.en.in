@@ -77,6 +77,8 @@ Fresh frames allocate **130–132 GiB per minute** in a 64 MiB heap. G1 reports 
 
 Throughput A and B counts completed messages in each minute. Allocation rate is the JVM-wide estimate from `ThreadMXBean`. Unified G1 logs give the count and duration of pauses ending inside the measured intervals, with millisecond timestamp resolution. The pause percentage covers the combined 120 s and excludes concurrent collector work. No collection is forced. The producer waits for each batch to finish, so arrival rate adapts to the pipeline. This measures sustained allocation pressure at the tested concurrency. It does not locate the maximum offered load G1 can handle. [All 48 intervals](../benchmarks/results-slow/sustained/intervals.csv) · [G1 logs](../benchmarks/results-slow/sustained) · [Timed loop](../benchmarks/SustainedGc.java)
 
+The Full GC experiment uses the same pipeline to compare explicit requests with allocation-driven collections. A separate Serial GC control runs the same stock with Netty reference counting. [Full GC methods and logs](../benchmarks/results-slow/full-gc/)
+
 ## When memory affects the choice
 
 At **1 MiB**, with **16 tasks deliberately held** and all relay rights already returned, the JVM reported about **34 MiB** of occupied heap for RefTracker and Netty, and about **42 MiB** for either copy strategy. The four ring-owned source arrays explain the extra live payload in the copy modes. Once everything drained, the GC-only case fell to **1.7 MiB** of occupied heap, while RefTracker kept **33.7 MiB** for reuse. G1 chose 1 MiB regions here. A 1 MiB byte array plus its header occupies two regions, which explains why sixteen such arrays can account for roughly 32 MiB of heap occupancy. [G1 and humongous objects](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)
@@ -96,6 +98,8 @@ python3 benchmarks/slow.py memory --out build/slow-memory
 python3 benchmarks/gc_windows.py --out build/gc-windows
 python3 benchmarks/text_fanout.py --out build/text-fanout.csv
 python3 benchmarks/sustained_gc.py --out build/sustained
+python3 benchmarks/full_gc.py --out build/full-gc
+python3 benchmarks/full_gc.py --pool-control --out build/pool-control
 # A short run for the four largest frame sizes
 python3 benchmarks/slow.py throughput --sizes 131072 262144 524288 1048576 --rounds 1 --out build/large-smoke
 ```

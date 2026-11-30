@@ -221,6 +221,7 @@ public abstract class RefTracker {
 
     /**
      * Returns one owned right only if the numeric checkout id matches.
+     * The id identifies the checkout. Each successful return consumes a right.
      * A mismatch leaves the caller responsible for its right.
      * @param expectedId numeric checkout id, including zero
      */
@@ -231,6 +232,8 @@ public abstract class RefTracker {
     /**
      * Returns one owned right after the holder's final access. The caller must have
      * acquired, retained or received this right and must return it exactly once.
+     * A duplicate raw return can spend another holder's right. For idempotent
+     * close, transfer this right once to {@link PoolCheckout#scoped(RefTracker)}.
      */
     public final void releaseReference() {
         if (tryRetire()) release();

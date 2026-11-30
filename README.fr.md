@@ -162,7 +162,7 @@ Pour `try-with-resources`, `PoolCheckout.scoped(...)` transfère le droit obtenu
 |---|---|
 | `protected RefTracker()`, `setCheckoutId(String)`, `setCheckoutId(long)` | Un droit initial. Pour la prise par id, choisir une clé stable avant publication. Le champ protégé `String id` reste disponible pour le code existant. Le dernier retour invalide la clé avant le recyclage. |
 | `retainOwnedReference()`, `retainOwnedReferences(int n)` | Conserver son droit pendant tout l’appel. Un succès ajoute un ou n droits. Un refus n’en ajoute aucun. Zéro réussit sans rien changer. Un n négatif lève une exception. Chaque appelant concurrent doit détenir son propre droit. |
-| `releaseReference()` | Rendre exactement une fois un droit détenu. Le thread qui rend le dernier exécute `release()`. |
+| `releaseReference()` | Rendre un droit détenu. Le retour élu appelle `release()` quand cet emprunt n’a plus de détenteur. Pour pouvoir répéter le nettoyage, envelopper le droit une seule fois avec `PoolCheckout.scoped(item)` sur le thread destinataire et fermer ce même handle. |
 | `releaseReference(String id)`, `releaseReference(long id)` | Même condition de possession. Si l’id diffère, le détenteur conserve son droit et doit encore le rendre. Seule la surcharge texte accepte null pour un retour inconditionnel. Le nombre zéro doit correspondre. Un deuxième retour pour le même emprunt risque de consommer le droit d’un autre. |
 | `acquireReference(String id)`, `acquireReference(long id)` | Tenter de prendre un droit pour cet emprunt depuis une référence Java potentiellement périmée. Renvoie false si l’id diffère, si l’emprunt se termine ou si la limite d’admission est atteinte. Null est invalide. |
 | `RefTracker.tryUse(item, id, action)` | En cas de succès, exécuter l’action sur le thread appelant et rendre le droit, même si l’action lève une exception. Renvoie false si la prise échoue. |
@@ -233,6 +233,6 @@ sh scripts/check.sh
 
 Pour générer la documentation HTML de l’API, exécuter `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-Lean rejoue les 32 méthodes concrètes et constructeurs, adaptateurs du pool compris. Il reconstruit ensemble les valeurs des compteurs, des id, des sondes et des cellules à partir d’une trace finie de synchronisation. Il vérifie la cellule ciblée par un crédit ou un retour retardé et couvre le raccourci du dernier propriétaire. Pour une même cellule, la preuve de génération suppose encore une correspondance fidèle entre les appels, les transferts de droits et les étapes du modèle. [Preuves sur le bytecode et portée](research/bridge/README.md#du-tracker-compilé-à-lean) · [Vérification](docs/verification.md)
+Lean rejoue les 32 méthodes concrètes et constructeurs. Pour un emprunt observé, il suit les droits transmis entre détenteurs et compte les instructions qui appellent le callback dans le Java compilé. Chaque préfixe modélisé comporte au plus une tentative. Quand tous les retours ont achevé leur chemin, il y en a exactement une si et seulement s’il ne reste plus aucun droit. La preuve suppose le contrat client et une attribution fidèle des actions JVM à cet emprunt. [Preuves et portée](research/bridge/README.md#du-tracker-compilé-à-lean) · [Vérification](docs/verification.md)
 
 [Licence MIT](LICENSE)

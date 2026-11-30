@@ -162,7 +162,7 @@ For `try-with-resources`, `PoolCheckout.scoped(...)` transfers the right returne
 |---|---|
 | `protected RefTracker()`, `setCheckoutId(String)`, `setCheckoutId(long)` | Start with one right. For checked lookup, set one stable key before publication. The protected `String id` field remains available to existing subclasses. The final return invalidates the key before recycling. |
 | `retainOwnedReference()`, `retainOwnedReferences(int n)` | Already own a right and keep it throughout the call. Success adds one or n rights. A refusal adds none. Zero is a successful no-op. Negative n throws. Each concurrent caller needs its own right. |
-| `releaseReference()` | Return one owned right exactly once. The thread that returns the last one calls the subclass's `release()`. |
+| `releaseReference()` | Return one owned right. The elected return invokes `release()` when the checkout has no remaining holder. For repeatable cleanup, wrap the right once with `PoolCheckout.scoped(item)` on the receiving thread and close that same handle. |
 | `releaseReference(String id)`, `releaseReference(long id)` | Same ownership precondition. On a mismatch the holder keeps the right and still owes its return. Only the text overload accepts null for an unconditional return. A numeric zero must match. Duplicate returns for the same checkout can consume someone else's right. |
 | `acquireReference(String id)`, `acquireReference(long id)` | Starting from a possibly stale Java reference, try to acquire one right for that checkout. Returns false on mismatch, retirement or admission limit. Null is invalid. |
 | `RefTracker.tryUse(item, id, action)` | On success, run the action synchronously and return the right even if it throws. Returns false if acquisition failed. |
@@ -233,6 +233,6 @@ sh scripts/check.sh
 
 For browsable API documentation, run `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-Lean replays all 32 concrete methods and constructors, including the pool adapters. It reconstructs counter, key, probe and cell values together from a finite synchronization trace. It checks the cell targeted by a delayed credit or close and covers the sole-holder shortcut. The same-cell generation proof still requires a faithful mapping of calls and ownership transfers to model steps. [Bytecode proofs and scope](research/bridge/README.md) · [Verification](docs/verification.md)
+Lean replays all 32 concrete methods and constructors. For an observed checkout, it follows rights transferred between holders and counts actual callback instructions in the compiled return paths. Every modeled prefix has at most one callback attempt. After all returns complete, exactly one attempt occurs if and only if no right remains. The proof assumes the documented client contract and a faithful assignment of JVM actions to that checkout. [Proofs and scope](research/bridge/README.md) · [Verification](docs/verification.md)
 
 [MIT License](LICENSE)

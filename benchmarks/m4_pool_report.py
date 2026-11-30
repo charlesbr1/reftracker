@@ -27,6 +27,11 @@ LABELS = {
     'disruptor': ('Disruptor', 'Disruptor'),
     'spscArray': ('SPSC array with a shared gate', 'Tableau SPSC avec séquence partagée'),
     'spscLocal': ('Standalone SPSC array', 'Tableau SPSC autonome'),
+    'single': ('One worker per instance', 'Un worker par instance'),
+    'shared': ('Same instance shared by all workers', 'Même instance partagée entre tous les workers'),
+    'producer-1': ('1 producer', '1 producteur'),
+    'producer-3': ('3 producers', '3 producteurs'),
+    'producer-9': ('9 producers', '9 producteurs'),
 }
 
 
@@ -68,6 +73,7 @@ class Experiment:
     metric: report.Column
     scenarios: tuple[Scenario, ...]
     rounds: range
+    deliveries: bool = False
 
 
 def pipeline_label(size, pipelines):
@@ -82,7 +88,8 @@ def core_scenario(name, title, method, threads, params, heap):
     return Scenario(title, cases, 'baseline')
 
 
-def experiments(include_parity=False, include_minimal_transport=False, include_ring_scale=False):
+def experiments(include_parity=False, include_minimal_transport=False, include_ring_scale=False,
+                include_pool_topology=False, include_multi_producer=False):
     directory = 'core'
     rounds = range(1, 4)
     yield Experiment(
@@ -135,11 +142,15 @@ def experiments(include_parity=False, include_minimal_transport=False, include_r
         yield transport_experiment(rounds, minimal=True)
     if include_ring_scale:
         yield ring_scale_experiment(rounds)
+    if include_pool_topology:
+        yield pool_topology_experiment(rounds)
+    if include_multi_producer:
+        yield multi_producer_experiment(rounds)
 
 
 def ring_scale_experiment(rounds):
     scenarios = []
-    for size, readers in product((64, 4096), (3, 9, 16)):
+    for size, readers in product((64, 4096), (1, 3, 9, 16, 32, 64)):
         cases = tuple(Case(
             f'ring-{readers}-{size}-{mode}', mode, 'baseline', 'bench.ScalableRingFanout.publish', 1,
             {'mode': mode, 'size': str(size), 'readers': str(readers)}, '256m',
@@ -149,11 +160,61 @@ def ring_scale_experiment(rounds):
     return Experiment(
         'ring-scale', 'pool-ring-scale', ('Fixed fan-out with more readers', 'Diffusion fixe avec davantage de lecteurs'),
         ('A single publisher sends sixteen messages per batch through the same Disruptor ring. Every reader scans '
-         'every payload. The application runs one producer plus 3, 9 or 16 reader threads, with active waiting. '
+         'every payload. The application runs one producer plus 1, 3, 9, 16, 32 or 64 reader threads, with active waiting. '
+         'Thread counts above ten exercise oversubscription on this M4. '
          'Disruptor-native is the paired control. The ring slot becomes reusable after every fixed reader finishes.',
          'Un seul producteur envoie seize messages par lot dans le même anneau Disruptor. Chaque lecteur parcourt '
-         'chaque charge utile. L’application fait tourner un producteur et 3, 9 ou 16 lecteurs en attente active. '
+         'chaque charge utile. L’application fait tourner un producteur et 1, 3, 9, 16, 32 ou 64 lecteurs en attente active. '
+         'Au-delà de dix threads actifs, le M4 partage ses cœurs entre plusieurs threads. '
          'Disruptor natif sert de témoin apparié. La case redevient libre quand tous les lecteurs fixes ont terminé.'),
+        report.VOLUME, tuple(scenarios), rounds,
+    )
+
+
+def pool_topology_experiment(rounds):
+    scenarios = []
+    for instances, workers in product((1, 16, 64), (1, 3, 9)):
+        cases = tuple(Case(
+            f'pool-topology-{instances}-{workers}-{mode}', mode, 'baseline', 'bench.PoolTopology.publish', 1,
+            {'instances': str(instances), 'workers': str(workers), 'sharing': mode}, '256m',
+        ) for mode in (('single',) if workers == 1 else ('single', 'shared')))
+        worker = 'worker' if workers == 1 else 'workers'
+        instance = 'instance' if instances == 1 else 'instances'
+        title = (f'{instances} {instance} · {workers} {worker}',) * 2
+        scenarios.append(Scenario(title, cases, 'single'))
+    return Experiment(
+        'pool-topology', 'pool-topology', ('Instance stock size and readers per checkout', 'Taille du pool et lecteurs par emprunt'),
+        ('These cases use the same RefTracker core, 64-byte payload and one publisher. In single-worker mode, '
+         'each instance goes to one worker in turn. In shared mode, each worker reads the same instance and returns '
+         'its own right. The shared case does more work per message. The table counts both completed messages and '
+         'individual reads. The paired change compares message throughput with the single-worker assignment.',
+         'Ces cas utilisent le même cœur RefTracker, des charges utiles de 64 octets et un seul producteur. '
+         'En mode individuel, chaque instance va à un worker à tour de rôle. En mode partagé, chaque worker lit '
+         'la même instance et rend son propre droit. Le mode partagé effectue plus de travail par message. '
+         'Le tableau compte les messages terminés et les lectures individuelles. L’écart apparié porte sur le débit '
+         'de messages et prend la répartition individuelle pour témoin.'),
+        report.VOLUME, tuple(scenarios), rounds, deliveries=True,
+    )
+
+
+def multi_producer_experiment(rounds):
+    scenarios = []
+    for instances in (1, 16, 64):
+        cases = tuple(Case(
+            f'multi-producer-{instances}-{producers}', f'producer-{producers}', 'baseline',
+            'bench.MultiProducerPool.checkout', producers, {'instances': str(instances)}, '256m',
+        ) for producers in (1, 3, 9))
+        title = (f'{instances} {"instance" if instances == 1 else "instances"}',) * 2
+        scenarios.append(Scenario(title, cases, 'producer-1'))
+    return Experiment(
+        'multi-producer', 'pool-multi-producer', ('Concurrent producers on one pool', 'Producteurs concurrents sur un seul pool'),
+        ('One, three or nine JMH producer threads borrow from the same ArrayBlockingQueue stock. Each fills and '
+         'checks a 64-byte instance and returns it before starting another checkout. Each producer holds its own '
+         'instance while it works, without an intermediate transport. The paired control uses one producer.',
+         'Un, trois ou neuf threads producteurs JMH empruntent au même stock ArrayBlockingQueue. Chacun remplit '
+         'puis vérifie 64 octets et rend l’instance avant son prochain emprunt. Chaque producteur détient sa propre '
+         'instance pendant le traitement. Cette boucle utilise le pool directement. Le cas avec un seul producteur '
+         'sert de témoin apparié.'),
         report.VOLUME, tuple(scenarios), rounds,
     )
 
@@ -253,7 +314,9 @@ def load(root):
     expected = {}
     for experiment in experiments(include_parity=(root / 'parity').is_dir(),
                                   include_minimal_transport=(root / 'minimal-transport').is_dir(),
-                                  include_ring_scale=(root / 'ring-scale').is_dir()):
+                                  include_ring_scale=(root / 'ring-scale').is_dir(),
+                                  include_pool_topology=(root / 'pool-topology').is_dir(),
+                                  include_multi_producer=(root / 'multi-producer').is_dir()):
         directory = root / experiment.directory
         files = expected.setdefault(directory, set())
         panels = []
@@ -273,12 +336,18 @@ def load(root):
             def measure(mode):
                 group = trials[mode]
                 paired = [100 * (other.score / control.score - 1) for other, control in zip(group, baseline)]
-                return report.result(mode, (trial.score for trial in group),
-                                     (trial.allocation for trial in group), paired)
+                values = [(trial.score for trial in group), (trial.allocation for trial in group), paired]
+                if experiment.deliveries:
+                    case = next(case for case in scenario.cases if case.mode == mode)
+                    readers = int(case.parameters['workers']) if mode == 'shared' else 1
+                    values.append((trial.score * readers for trial in group))
+                return report.result(mode, *values)
 
             panels.append(report.Panel(scenario.title, report.ranked(trials, measure, True)))
         paired_title = ('Paired change %', 'Écart apparié %')
         columns = (experiment.metric, BYTES_OP, report.Column(paired_title, 1))
+        if experiment.deliveries:
+            columns += (report.Column(('Reads/s', 'Lectures/s'), 0, True),)
         sections.append(report.Section(experiment.slug, experiment.title, experiment.note, columns, tuple(panels),
                                        (experiment.directory,)))
     for directory, paths in expected.items():
@@ -298,15 +367,17 @@ def ranked_table(section, lang):
         ('Scenario', 'Scénario'), ('Rank', 'Rang'), ('Mode', 'Mode'), section.columns[0].heading,
         ('Observed range', 'Étendue observée'), BYTES_OP.heading, section.columns[2].heading,
         ('Paired range %', 'Étendue appariée %'),
+        *(column.heading for column in section.columns[3:]),
     ))
     rows = []
     for panel in section.panels:
         for place, item in enumerate(panel.results, 1):
-            speed, allocation, paired = item.values
+            speed, allocation, paired, *other = item.values
             med, lo, hi = (report.fmt(value, 0, lang) for value in (speed.median, speed.minimum, speed.maximum))
             fields = [report.localized(report.NAMES[item.mode], lang), med, f'{lo} – {hi}',
                       report.fmt(allocation.median, 3, lang), signed(paired.median, lang),
                       f'{signed(paired.minimum, lang)} – {signed(paired.maximum, lang)}']
+            fields.extend(report.fmt(value.median, 0, lang) for value in other)
             if item.mode in ('sole-fused', 'tracked'):
                 fields = [report.bold(field) for field in fields]
             rows.append((report.localized(panel.title, lang), str(place), *fields))
@@ -322,12 +393,12 @@ def document(sections, versions, count, data, docs, lang):
     intro = report.localized((
         f'These focused comparisons use {count} independent JVMs, JMH {versions[0]} and HotSpot {versions[1]}. '
         'Each scenario is ordered by its unrounded throughput median. The paired change is calculated within each round, '
-        'relative to the previous core, ArrayBlockingQueue or Disruptor native, depending on the experiment. '
+        'relative to each experiment’s control. '
         'The range records the smallest and largest paired changes. '
         'Three independent pipelines use nine active application threads and three separate stocks. Close results can change order between rounds.',
         f'Ces comparaisons ciblées utilisent {count} JVM indépendantes, JMH {versions[0]} et HotSpot {versions[1]}. '
         'Chaque scénario est trié sur sa médiane de débit non arrondie. L’écart apparié se calcule dans chaque ronde, '
-        'par rapport au cœur précédent, à ArrayBlockingQueue ou à Disruptor natif selon l’expérience. '
+        'par rapport au témoin de chaque expérience. '
         'L’étendue donne le plus petit et le plus grand écart apparié. '
         'Trois pipelines indépendants utilisent neuf threads applicatifs actifs et trois stocks séparés. '
         'Le classement peut varier entre rondes lorsque les résultats sont proches.',

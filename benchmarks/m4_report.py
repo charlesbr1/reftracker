@@ -736,6 +736,8 @@ def provenance_section(data, root, docs, lang):
     machine = provenance['machine']
     runtime = ' · '.join(provenance['java_version'].splitlines())
     hardware = [str(machine[key]) for key in ('model', 'cpu', 'architecture') if machine.get(key)]
+    if machine.get('model') == 'Mac16,10':
+        hardware[0] = 'Mac mini (Mac16,10)'
     if machine.get('cores'):
         hardware.append(localized((f'{machine["cores"]} cores', f'{machine["cores"]} cœurs'), lang))
     if machine.get('performance_cores') and machine.get('efficiency_cores'):
@@ -815,8 +817,9 @@ def document(sections, pilot_data, root, docs, meta, lang):
         '## Reproduce\n\nSet `JAVA_HOME` to the desired full JDK and run the campaign and report generators from the repository root.',
         '## Reproduire\n\nRenseigner `JAVA_HOME` avec le JDK complet souhaité, puis lancer la campagne et le générateur depuis la racine du dépôt.',
     ), lang))
-    parts.append('```sh\npython3 benchmarks/m4_campaign.py --out benchmarks/results-m4\n'
-                 'python3 -m pip install matplotlib==3.11.2\npython3 benchmarks/m4_report.py\n```')
+    parts.append('```sh\npython3 benchmarks/m4_campaign.py --out build/results-m4\n'
+                 'python3 -m pip install matplotlib==3.11.2\n'
+                 'python3 benchmarks/m4_report.py --data build/results-m4\n```')
     return '\n\n'.join(parts) + '\n'
 
 

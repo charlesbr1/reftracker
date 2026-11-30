@@ -1,4 +1,4 @@
-"""Reproduce stock, transport and reader-scaling comparisons on the current RefTracker."""
+"""Reproduce stock, transport and pool-scaling comparisons on the current RefTracker."""
 
 import argparse
 from dataclasses import asdict, dataclass
@@ -61,7 +61,14 @@ GROUPS = {
     # A ring has one JMH producer thread. The state starts its own reader threads.
     'ring-scale': tuple(Case(f'ring-{readers}-{size}-{mode}', 'bench.ScalableRingFanout.publish', 1,
                              {'readers': str(readers), 'size': str(size), 'mode': mode})
-                        for readers, size, mode in product((3, 9, 16), STOCK_SIZES, RING_MODES)),
+                        for readers, size, mode in product((1, 3, 9, 16, 32, 64), STOCK_SIZES, RING_MODES)),
+    'pool-topology': tuple(Case(f'pool-topology-{instances}-{workers}-{sharing}', 'bench.PoolTopology.publish', 1,
+                                {'instances': str(instances), 'workers': str(workers), 'sharing': sharing})
+                           for instances, workers, sharing in product((1, 16, 64), (1, 3, 9), ('single', 'shared'))
+                           if workers > 1 or sharing == 'single'),
+    'multi-producer': tuple(Case(f'multi-producer-{instances}-{producers}', 'bench.MultiProducerPool.checkout',
+                                 producers, {'instances': str(instances)})
+                            for instances, producers in product((1, 16, 64), (1, 3, 9))),
 }
 
 

@@ -121,6 +121,8 @@ static final class WorkItem extends RefTracker {
 
 L’application choisit la classe des instances et la taille du pool. Ici, `WorkItem` hérite directement de `RefTracker`. Dans le benchmark texte, l’instance suivie contient un `StringBuilder`. Créer les instances une fois et dimensionner le pool pour les contenir toutes. À l’emprunt, le producteur possède un droit. Il initialise le contenu et, si la prise par id est utilisée, choisit un nombre ou une chaîne non nulle comme id avant de publier à travers un canal thread-safe. Dans `release()`, effacer les références aux données à abandonner **avant** de remettre l’instance au pool. Un nouvel emprunt peut commencer aussitôt. Des écritures concurrentes dans l’instance nécessitent leur propre synchronisation.
 
+Une file bornée prend en charge les emprunts et les retours dans le désordre. Un stock à tableau fixe peut aussi publier la disponibilité de chaque case, par exemple avec un masque ou un indicateur par case. Les variantes spécialisées mesurées ici réservent l’emprunt à un seul thread et acceptent des retours sur plusieurs threads. [Comparaison des stocks et des transports sur M4](docs/benchmarks-m4-pool.fr.md)
+
 ## API
 
 [Source Java et Javadoc](src/main/java/reftracker/RefTracker.java)

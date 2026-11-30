@@ -121,6 +121,8 @@ static final class WorkItem extends RefTracker {
 
 Choose the class and pool size in your application. Here `WorkItem` extends `RefTracker` directly. The text benchmark uses a tracked wrapper that owns a `StringBuilder`. Create the pooled instances once and size the pool for all of them. On checkout the producer owns one right. Initialize the payload and, if checked lookups are needed, set a numeric or non-null text id before publishing through a thread-safe channel. In `release()`, clear any payload references that should be discarded **before** adding the object to the pool. A new checkout can begin immediately. Concurrent writes to payload data require their own synchronization.
 
+A bounded queue supports checkout and out-of-order return. A fixed array can also publish whether each slot is available, using a bitmap or a flag per slot. The specialized stocks measured here use one checkout thread and allow returns on several threads. [M4 stock and transport comparison](docs/benchmarks-m4-pool.md)
+
 ## API
 
 [Java source and Javadoc](src/main/java/reftracker/RefTracker.java)

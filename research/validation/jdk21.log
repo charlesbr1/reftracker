@@ -1,17 +1,25 @@
-Handoff, two readers, final return, and checked lookup passed.
 java 21.0.1 2023-10-17 LTS
 Java(TM) SE Runtime Environment (build 21.0.1+12-LTS-29)
 Java HotSpot(TM) 64-Bit Server VM (build 21.0.1+12-LTS-29, mixed mode, sharing)
-3efba6fa5a2997c5a15bca5548fb652f42a6509770e61820be323b0cb8af0875  ../../src/main/java/reftracker/RefTracker.java
+44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709  ../../src/main/java/reftracker/RefTracker.java
 OK 80000 valid id acquisitions from four virtual and four platform threads; no spurious refusal
 OK bounded admission through the real watermark, three unregistered owners, visible writes, one final recycle, rejection and reentry
-RefTracker public final boolean acquireReference(java.lang.String); — at most 77 bytecode instructions locally, 4 RMW
+OK numeric and text keys, idle zero, signed limits, scoped and exceptional returns
+OK keyless last return, reentrant mixed keys, and previous-owner visibility
+RefTracker public final boolean acquireReference(java.lang.String); — at most 8 bytecode instructions locally, 0 RMW
+RefTracker public final boolean acquireReference(long); — at most 5 bytecode instructions locally, 0 RMW
+RefTracker private boolean matches(java.lang.String, long); — at most 14 bytecode instructions locally, 0 RMW
+RefTracker private boolean acquireById(java.lang.String, long); — at most 76 bytecode instructions locally, 4 RMW
 RefTracker public final boolean retainOwnedReferences(int); — at most 26 bytecode instructions locally, 1 RMW
 RefTracker public final boolean retainOwnedReference(); — at most 4 bytecode instructions locally, 0 RMW
 RefTracker public final void releaseReference(); — at most 6 bytecode instructions locally, 0 RMW
-RefTracker private boolean tryRetire(); — at most 58 bytecode instructions locally, 3 RMW
+RefTracker private boolean tryRetire(); — at most 87 bytecode instructions locally, 3 RMW
 OK strong-path methods have acyclic bytecode and no allocation on normal returns; callback excluded
 OK production file compiles to the three expected classes
+Post-increment fault: finally restored pins=0; rights=2.
+Credit: delayed A lookup refused; B still owns exactly one right.
+Close: delayed A return lost; B's own return ran its callback once.
+Tickets: two concurrent prechecks, one final ticket, one refusal.
 OK snapshot invalidated by a third right
 OK one right at the fallback subtraction
 OK revived A closed once, detached permanently; B uses another physical cell
@@ -27,13 +35,20 @@ OK weak 0->1 holder suspended before marking; another acquire/drop cannot close 
 OK old zero CAS failed before the weak holder could mark
 OK fresh C closes exactly once
 Reprise des threads suspendus.
-avant-protection : trois appels retardés, 100 recyclages, droits intacts.
+String avant-protection : trois appels retardés, 100 recyclages, droits intacts.
 Reprise des threads suspendus.
-apres-pin : trois appels retardés, 100 recyclages, droits intacts.
+long avant-protection : trois appels retardés, 100 recyclages, droits intacts.
 Reprise des threads suspendus.
-apres-validation : trois appels retardés, 100 recyclages, droits intacts.
+String apres-pin : trois appels retardés, 100 recyclages, droits intacts.
+Reprise des threads suspendus.
+long apres-pin : trois appels retardés, 100 recyclages, droits intacts.
+Reprise des threads suspendus.
+String apres-validation : trois appels retardés, 100 recyclages, droits intacts.
+Reprise des threads suspendus.
+long apres-validation : trois appels retardés, 100 recyclages, droits intacts.
 OK two admitted FAA calls commit across watermark; exact final raw word 12884901884
-OK pin count gate on marked/unmarked cells, highest legal pin entrants and two overlapping accepted/rejected attempts
-OK stale probe pins between empty snapshot and in-place reset; rejects after next publication on same cell
+OK pin count gate on marked/unmarked cells, lifetime boundary and two overlapping accepted/rejected attempts
+OK late stale pin survives an entire keyless checkout and rejects after republication
 OK OOME preparing standby occurs before admission; root recycles under saturated heap, then is reusable
 messages=50000 releases=150000 producer_B=0 reader_B=[0,0,0] total_B=0
+warmed_id_lookups=50000 allocated_B=0

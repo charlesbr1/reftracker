@@ -14,34 +14,17 @@ structure State where
   late : Nat
 
 abbrev capacity : Nat := 2147483647
-abbrev threads : Nat := 9223372036854775807
-/-- Cardinality of a set of distinct positive Java thread identifiers,
-enumerated in decreasing order. The precheck-to-ticket interval
-contains at most one active call per live thread. Thread.threadId() is
-positive and unique during a thread’s lifetime. -/
-inductive DistinctPositive : Nat → Nat → Prop where
-  | empty (limit : Nat) : DistinctPositive limit 0
-  | head {limit id count : Nat} (pos : 0 < id) (bounded : id ≤ limit)
-      (smaller : DistinctPositive (id-1) count) : DistinctPositive limit (count+1)
-
-theorem cardinality {limit n : Nat} (ids : DistinctPositive limit n) : n ≤ limit := by
-  induction ids with
-  | empty => omega
-  | head _ _ _ ih => omega
-
-theorem caller_fits {n : Nat} (ids : DistinctPositive threads (n+1)) : n < threads := by
-  have h := cardinality ids
-  omega
+abbrev lifetime : Nat := 4611686018427387904
 
 def total (s : State) := s.eligible + s.rejected
 
 def good (s : State) :=
-  total s ≤ threads ∧ s.eligible ≤ capacity ∧ s.checked ≤ s.eligible ∧
+  total s ≤ lifetime ∧ s.eligible ≤ capacity ∧ s.checked ≤ s.eligible ∧
   s.atClose ≤ capacity ∧
   (if s.closed then s.late+s.checked ≤ s.atClose else s.late=0 ∧ s.atClose=0)
 
 inductive Step : State → State → Prop where
-  | enter (s) (ticketRoom : total s < 4611686018427387904) :
+  | enter (s) (ticketRoom : total s < lifetime) :
       Step s {s with rejected := s.rejected+1}
   | pass (s) (unchecked : 0 < s.rejected) (sample : total s ≤ capacity) :
       Step s {s with rejected := s.rejected-1, eligible := s.eligible+1}
@@ -73,11 +56,11 @@ theorem preserves {s t} (h : good s) (st : Step s t) : good t := by
   unfold good total at *
   rcases h with ⟨a,b,c,d,e⟩
   cases flag : s.closed <;> cases st
-  all_goals simp_all [total,capacity,threads] <;> omega
+  all_goals simp_all [total,capacity,lifetime] <;> omega
 
 theorem invariant {s} (r : Reach s) : good s := by
   induction r with
-  | start => simp [good, total, threads, capacity]
+  | start => simp [good, total, lifetime, capacity]
   | next _ st h => exact preserves h st
 
 /-- A debt to credit the rights word is bounded throughout arbitrary
@@ -96,7 +79,6 @@ theorem closed_word {s} (r : Reach s) (ended : s.closed=true) :
   dsimp [capacity] at *
   omega
 
-#print axioms cardinality
 #print axioms invariant
 #print axioms active_credit_bound
 #print axioms closed_word

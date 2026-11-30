@@ -260,6 +260,6 @@ sh scripts/check.sh
 
 For browsable API documentation, run `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-Lean replays the compiled tracker and checks key matching, bulk reference counts, retirement branches and bounds on atomic operations. The delayed-operation proofs cover credit across same-cell reuse and the generation of a winning return, under explicit execution-to-history bindings. Whole-program correctness under the Java Memory Model remains open. [Bytecode proofs and scope](research/bridge/README.md) · [Proofs and verification](docs/verification.md)
+Lean replays all 32 concrete methods and constructors, including the pool adapters. It reconstructs counter, key, probe and cell values together from a finite synchronization trace. It checks the cell targeted by a delayed credit or close and covers the sole-holder shortcut. The same-cell generation proof still requires a faithful mapping of calls and ownership transfers to model steps. [Bytecode proofs and scope](research/bridge/README.md) · [Verification](docs/verification.md)
 
 [MIT License](LICENSE)

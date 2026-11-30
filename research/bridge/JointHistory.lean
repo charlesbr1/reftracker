@@ -1,5 +1,4 @@
 import Volatile
-import Pins
 
 namespace RefTracker.Bridge.Joint
 

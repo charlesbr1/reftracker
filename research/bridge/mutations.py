@@ -6,10 +6,15 @@ import subprocess
 import sys
 
 directory, build = map(Path, sys.argv[1:])
-source = (directory / '../../src/main/java/reftracker/RefTracker.java').read_text()
+production = directory / '../../src/main/java/reftracker'
+source = (production/'RefTracker.java').read_text()
+pool = (production/'PoolCheckout.java').read_text()
 jdk = Path(os.environ['JAVA_HOME']) / 'bin'
 lean = os.environ['LEAN']
 mutants = [
+    ('reload the current cell before credit', 'Cell.RIGHTS.getAndAdd(cell, RIGHT);',
+     'Cell.RIGHTS.getAndAdd(current, RIGHT);', 'CapturedReceiver', 'inspected'),
+    ('throw instead of polling on fallback', 'T instance = stock.poll();', 'T instance = stock.remove();', 'PoolContracts', 'poll_once'),
     ('accept unequal ids', 'numericId == number', 'numericId != number', 'Refinement', 'matching'),
     ('credit three units per right', 'RIGHT * additional', '3L * additional', 'Refinement', 'owned_admission'),
     ('reuse a pinned cell', 'if (cell.pins != 0)', 'if (cell.pins == 0)', 'Refinement', 'extracted_retire'),
@@ -19,12 +24,14 @@ mutants = [
      'zeroId && cell.pins == 0', 'Contracts', 'sole_unkeyed_path'),
 ]
 for i, (label, original, replacement, module, theorem) in enumerate(mutants):
-    if source.count(original) != 1:
+    target = pool if original in pool else source
+    if target.count(original) != 1:
         raise ValueError(f'{label}: expected one mutation site')
     mutant = build / f'mutant{i}'
     mutant.mkdir()
     (mutant / 'RefTracker.java').write_text(source.replace(original, replacement))
-    subprocess.run([jdk/'javac', '--release', '21', '-g:none', '-d', mutant, 'RefTracker.java'],
+    (mutant / 'PoolCheckout.java').write_text(pool.replace(original, replacement))
+    subprocess.run([jdk/'javac', '--release', '21', '-g:none', '-d', mutant, 'RefTracker.java', 'PoolCheckout.java'],
                    check=True, cwd=mutant)
     subprocess.run([sys.executable, directory/'lift.py', jdk/'javap', mutant, 'Lifted.lean'],
                    check=True, cwd=mutant, stdout=subprocess.DEVNULL)

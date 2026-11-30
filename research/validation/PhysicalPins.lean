@@ -61,6 +61,16 @@ theorem low_count {n : Nat} (marked : Bool) (bound : n < H) :
   change n < 2^63 at bound
   cases marked <;> simp [base,H,Nat.mod_eq_of_lt bound, Nat.add_mod_left]
 
+theorem increment (m : Bool) (n : Nat) (cap : n+1 < PhysicalPins.H) :
+    PhysicalPins.pack m n + 1 = PhysicalPins.pack m (n+1) := by
+  apply BitVec.eq_of_toNat_eq
+  rw [PhysicalPins.pin m (p:=n+1) cap (by omega), PhysicalPins.decoded m cap]
+
+theorem decrement (m : Bool) (n : Nat) (cap : n < PhysicalPins.H) (pos : 0 < n) :
+    PhysicalPins.pack m n - 1 = PhysicalPins.pack m (n-1) := by
+  apply BitVec.eq_of_toNat_eq
+  rw [PhysicalPins.unpin m (p:=n) cap (by omega) pos, PhysicalPins.decoded m (by omega)]
+
 #print axioms low_count
 #print axioms pin
 #print axioms unpin

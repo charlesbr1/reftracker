@@ -1,24 +1,51 @@
-# Tracker and transport memory on Apple M4
+# Pool and worker memory on Apple M4
 
-English · [Français](footprint.fr.md) · [Architecture](architecture.md) · [Pool and transport measurements](benchmarks-m4-pool.md)
+English · [Français](footprint.fr.md) · [Architecture](architecture.md) · [M4 benchmarks](benchmarks-m4-pool.md)
 
-The transport and free-instance stock both hold Java references. The preallocated instances hold their own payloads. A ring slot adds one reference to an existing instance. When the relay finishes with the slot, the slot can be reused while a downstream reader still holds the instance.
+RefTracker tracks rights to use each instance. The application creates the instances, their payloads and the free-instance stock. It also chooses the transport between threads. Workers receive references to the existing instance. Several workers can read the same array while each holds its own right.
 
-## Empty transport and stock
+| Component | Provided by | Measured on the M4 |
+|---|---|---:|
+| `WorkItem`-shaped instance with its tracking cell | Application and **RefTracker** | **80 B** per instance, excluding the data array |
+| Free-instance stock, 16 references | JDK `ArrayBlockingQueue` | **208 B** excluding the instances |
+| Optional ring, four references | **RefTracker** SPSC example using JDK operations | **64 B** excluding instances and threads |
 
-| Capacity | Structure | Bytes |
-|---:|---|---:|
-| 4 | Standalone SPSC transport with two local cursors | **64** |
-| 4 | `ArrayBlockingQueue` | 160 |
-| 4 | SPSC array with the comparison harness’s LMAX relay sequence | 176 |
-| 4 | `ArrayBlockingQueue` with the same relay sequence | 288 |
-| 4 | Disruptor single-producer ring with the relay sequence | 928 |
-| 16 | SPSC array and two cursors, measured layout model | 112 |
-| 16 | `ArrayBlockingQueue` stock | **208** |
-| 16 | Disruptor single-producer ring with the relay sequence | 1,168 |
+## Four-message transport
 
-The actual standalone four-slot transport is a 32-byte object holding two cursors and a reference to a 32-byte array. This HotSpot configuration uses compressed references, so each array element uses four bytes. The measured 16-slot model uses the same field layout. The stock and transport can have different capacities. With sixteen 1 MiB payloads the arrays inside the instances alone hold 16 MiB of data. The four-slot standalone transport still occupies 64 bytes.
+| Empty transport | Origin | Size |
+|---|---|---:|
+| SPSC example ring | RefTracker application example | **64 B** |
+| `ArrayBlockingQueue` | JDK | 160 B |
+| LMAX Disruptor ring with its relay sequence | External comparison library | 928 B |
 
-These figures sum the shallow sizes of each unique object reachable from the empty transport. They exclude payloads, worker threads and stacks, class metadata, and whole-process resident memory. The shared relay sequence used by three benchmark rows occupies 128 bytes. The standalone implementation enforces capacity directly through each slot and uses no relay sequence.
+The ring is a channel alongside the free-instance stock. Its four slots contain references to existing pooled instances. The probe counts the objects that make up each empty transport. [SPSC transport example](../examples/SpscWorkerHandoff.java)
 
-The example’s instance layout uses **80 bytes** for the object and its active tracker cell, with the payload array and stock counted separately. The figures use HotSpot 27.0.1.1 with compressed references and eight-byte alignment on the Mac mini M4. The large-stock benchmarks measure live JVM heap for complete pools, including their payloads. [Large-stock benchmarks](benchmarks-m4-pool.md)
+## Larger pools
+
+The table shows the increase in Java heap after preallocation and garbage collection, including the payloads. Worker threads have their own memory. The benchmark reduces stock size as payloads grow.
+
+| Payload per instance | Instances | Heap increase |
+|---|---:|---:|
+| 64 B | 64 | 10.4 KiB |
+| 64 B | 4,096 | 0.64 MiB |
+| 64 B | 65,536 | 10.25 MiB |
+| 16 B | 1,000,000 | **110.8 MiB** |
+| 64 B | 1,000,000 | **156.6 MiB** |
+| 4 KiB | 16,384 | 66.3 MiB |
+| 64 KiB | 1,024 | 64.1 MiB |
+| 1 MiB | 32 | 64.0 MiB |
+
+The one-million-instance row with 64 B payloads contains **64 million bytes of data**. The heap also contains the Java objects, their arrays, their tracking cells and the stock. [Large-stock chart and measurements](benchmarks-m4-pool.md)
+
+## More workers
+
+With the same pool and payload sizes, workers continue to share the same instances. Each worker in the main example has a JDK inbox with 16 reference slots. An empty inbox takes 208 bytes on this JVM.
+
+| Workers | Empty inboxes |
+|---:|---:|
+| 2 | 416 B |
+| 16 | 3.25 KiB |
+| 32 | 6.50 KiB |
+| 64 | 13.0 KiB |
+
+This table counts **the queues alone**. Each worker also has a Java thread and a native stack. Java heap and whole-process resident memory are separate measurements. The values on this page use the Mac mini M4 and HotSpot 27.0.1.1. [Main example](../examples/WorkerHandoff.java)

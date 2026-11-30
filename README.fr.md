@@ -12,29 +12,32 @@ RefTracker permet de gérer un **pool d’instances réutilisables** partagées 
 
 ## Du pool à deux workers
 
-Chaque `WorkItem` contient un tableau de 4 Kio. Le producteur emprunte une instance dans un `try-with-resources`, remplit le tableau et partage l’instance avec deux workers, chacun dans sa propre file. L’un lit le premier octet et l’autre calcule une somme de contrôle. Le pool contient ici une seule instance. En préallouer plusieurs permet de traiter plusieurs emprunts simultanément.
+Le producteur préalloue 16 instances de `WorkItem` de 4 Kio chacune. Il remplit et partage 64 messages avec deux workers persistants. L’un lit le premier octet et l’autre calcule une somme de contrôle.
 
 ```java
-// Create the pool and preallocate one reusable instance.
-var pool = new ArrayBlockingQueue<WorkItem>(1);
-pool.add(new WorkItem(pool));
+int capacity = 16;
+int messages = 64;
+// Preallocate the stock once. Each WorkItem holds its own reusable payload.
+var pool = new ArrayBlockingQueue<WorkItem>(capacity);
+for (int i = 0; i < capacity; i++) pool.add(new WorkItem(pool));
 
-// Give each worker a queue that carries references to the instances.
-var left = new ArrayBlockingQueue<WorkItem>(1);
-var right = new ArrayBlockingQueue<WorkItem>(1);
+// Start two persistent workers, with one queue of references each.
+var left = new ArrayBlockingQueue<WorkItem>(capacity);
+var right = new ArrayBlockingQueue<WorkItem>(capacity);
 var readers = List.of(left, right);
+var header = start(() -> processBatch(left, messages, f -> Byte.toUnsignedInt(f.bytes[0])));
+var checksum = start(() -> processBatch(right, messages, f -> Arrays.hashCode(f.bytes)));
 
-var header = start(() -> processOne(left, f -> Byte.toUnsignedInt(f.bytes[0])));
-var checksum = start(() -> processOne(right, f -> Arrays.hashCode(f.bytes)));
-
-WorkItem item;
-int sent;
-// Borrow an instance and fill its payload before workers can read it.
-try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(pool))) {
-    item = checkout.get();
-    Arrays.fill(item.bytes, (byte) 42);
-    // Give each worker its own right. The try block returns the producer's right.
-    sent = share(item, readers);
+long expectedChecksum = 0;
+for (int sequence = 0; sequence < messages; sequence++) {
+    // Borrow a free instance and fill its payload before publication.
+    try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(pool))) {
+        WorkItem item = checkout.get();
+        Arrays.fill(item.bytes, (byte) sequence);
+        expectedChecksum += Arrays.hashCode(item.bytes);
+        // Give each worker a right. Closing the scope returns the producer's right.
+        if (share(item, readers) != readers.size()) throw new IllegalStateException("Incomplete delivery");
+    }
 }
 ```
 

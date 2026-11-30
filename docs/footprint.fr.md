@@ -1,24 +1,51 @@
-# Mémoire du tracker et des transports sur Apple M4
+# Mémoire du pool et des workers sur Apple M4
 
-[English](footprint.md) · Français · [Architecture](architecture.fr.md) · [Mesures du pool et des transports](benchmarks-m4-pool.fr.md)
+[English](footprint.md) · Français · [Architecture](architecture.fr.md) · [Benchmarks M4](benchmarks-m4-pool.fr.md)
 
-Le transport et le stock des instances libres contiennent des références Java. Chaque instance préallouée contient sa propre charge utile. Une case de l’anneau ajoute une référence vers une instance existante. Après le traitement du relais, la case peut resservir pendant qu’un lecteur en aval utilise encore l’instance.
+RefTracker suit les droits d’usage de chaque instance. L’application crée les instances, leur charge utile et le stock. Elle choisit aussi le transport entre threads. Un worker reçoit une référence à l’instance existante. Plusieurs workers peuvent lire le même tableau, chacun avec son droit.
 
-## Transport vide et stock
+| Composant | Fourni par | Mesure sur le M4 |
+|---|---|---:|
+| Instance de la forme `WorkItem`, avec sa cellule de suivi | Application et **RefTracker** | **80 o** par instance, hors tableau de données |
+| Stock des instances libres, 16 références | JDK, `ArrayBlockingQueue` | **208 o** hors instances |
+| Anneau optionnel de 4 références | Exemple SPSC fourni avec **RefTracker**, JDK seul | **64 o** hors instances et threads |
 
-| Capacité | Structure | Octets |
-|---:|---|---:|
-| 4 | Transport SPSC autonome avec deux curseurs locaux | **64** |
-| 4 | `ArrayBlockingQueue` | 160 |
-| 4 | Tableau SPSC avec la séquence de relais LMAX du banc | 176 |
-| 4 | `ArrayBlockingQueue` avec la même séquence de relais | 288 |
-| 4 | Anneau Disruptor à un producteur avec la séquence de relais | 928 |
-| 16 | Tableau SPSC et deux curseurs, modèle de disposition mesuré | 112 |
-| 16 | Stock `ArrayBlockingQueue` | **208** |
-| 16 | Anneau Disruptor à un producteur avec la séquence de relais | 1 168 |
+## Transport de quatre messages
 
-Le transport autonome à quatre cases est un objet de 32 octets contenant ses deux curseurs et la référence à un tableau de 32 octets. HotSpot utilise ici des références compressées, à quatre octets par élément de tableau. Le modèle à seize cases mesure la même disposition de champs. Le stock et le transport peuvent avoir des capacités différentes. Si chaque instance contient un tableau de 1 Mio, seize instances représentent 16 Mio de données. Le transport autonome à quatre cases occupe toujours 64 octets.
+| Transport vide | Origine | Taille |
+|---|---|---:|
+| Anneau SPSC de l’exemple | RefTracker, exemple d’application | **64 o** |
+| `ArrayBlockingQueue` | JDK | 160 o |
+| Anneau LMAX Disruptor avec sa séquence de relais | Bibliothèque externe utilisée pour la comparaison | 928 o |
 
-Le relevé additionne la taille intrinsèque de chaque objet distinct accessible depuis le transport vide. Il exclut les charges utiles, les threads et leurs piles, les métadonnées des classes et la mémoire résidente du processus. La séquence de relais partagée dans trois variantes du banc fait 128 octets. Le tableau autonome borne le nombre de messages via ses cases et se passe de cette séquence.
+L’anneau est un canal distinct du stock. Ses quatre cases contiennent des références vers les instances du pool. La mesure compte les objets nécessaires à chaque transport vide. [Exemple de transport SPSC](../examples/SpscWorkerHandoff.java)
 
-Une instance de la forme utilisée dans l’exemple occupe **80 octets**, cellule de suivi active comprise. Le tableau contenant la charge utile et le stock se comptent à part. La mesure utilise HotSpot 27.0.1.1, des références compressées et un alignement de huit octets sur le Mac mini M4. Les essais de grande capacité mesurent le tas occupé par le pool complet, charges utiles comprises. [Essais des grands pools](benchmarks-m4-pool.fr.md)
+## Quand le pool grandit
+
+Le tableau donne la hausse du tas Java après préallocation et GC, charges utiles comprises. Les threads de traitement ont leur propre mémoire. Pour les charges plus grosses, on réduit le nombre d’instances.
+
+| Charge utile par instance | Instances | Hausse du tas |
+|---|---:|---:|
+| 64 o | 64 | 10,4 Kio |
+| 64 o | 4 096 | 0,64 Mio |
+| 64 o | 65 536 | 10,25 Mio |
+| 16 o | 1 000 000 | **110,8 Mio** |
+| 64 o | 1 000 000 | **156,6 Mio** |
+| 4 Kio | 16 384 | 66,3 Mio |
+| 64 Kio | 1 024 | 64,1 Mio |
+| 1 Mio | 32 | 64,0 Mio |
+
+La ligne d’un million d’instances de 64 octets comprend **64 millions d’octets de données**. Le tas comprend aussi les objets Java, leurs tableaux, les cellules de suivi et le stock. [Graphique et mesures détaillées des grands pools](benchmarks-m4-pool.fr.md)
+
+## Quand on ajoute des workers
+
+À capacité de pool et taille de charge constantes, les workers continuent de partager les mêmes instances. Dans l’exemple principal, chaque worker a sa propre file JDK de 16 références. Une file vide occupe 208 octets sur cette JVM.
+
+| Workers | Mémoire des files vides |
+|---:|---:|
+| 2 | 416 o |
+| 16 | 3,25 Kio |
+| 32 | 6,50 Kio |
+| 64 | 13,0 Kio |
+
+Ces nombres concernent **les files seules**. Le coût du thread Java et de sa pile native s’ajoute pour chaque worker. Le tas et la mémoire résidente du processus sont deux indicateurs différents. Les valeurs de cette page utilisent le Mac mini M4 et HotSpot 27.0.1.1. [Exemple complet](../examples/WorkerHandoff.java)

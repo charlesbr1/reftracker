@@ -1,4 +1,4 @@
-import Synchronization
+import ReadyOrigin
 
 namespace RefTracker.Bridge.MemoryBoundary
 open Joint
@@ -45,8 +45,17 @@ theorem memory_order_alone : ∃ (exec : JMM.Execution) (cell oldCall newCall : 
     exec.action 1 = some ⟨2,20,201,.rights cell,.write (.word 2)⟩ ∧
     exec.action 2 = some ⟨3,newCall,103,.rights cell,.add 2 (-2)⟩ ∧
     exec.action 3 = some ⟨1,oldCall,123,.rights cell,.cas (.word 0) (.word 0) (.word 1) true⟩ ∧
-    exec.before 0 1 ∧ exec.before 1 2 ∧ exec.before 2 3 :=
-  ⟨x,0,10,30,ordered,by decide,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+    exec.before 0 1 ∧ exec.before 1 2 ∧ exec.before 2 3 ∧
+    ¬Nonempty (ReadyOrigin.Frame exec cell 20 (JMM.rank exec 1)) := by
+  refine ⟨x,0,10,30,ordered,by decide,rfl,rfl,rfl,rfl,rfl,rfl,rfl,?_⟩
+  rintro ⟨f⟩
+  have earlier : f.site.tick 166 < f.site.tick 201 :=
+    (JMM.rank_order ordered (f.site.fits 166) (f.site.fits 201)).mpr
+      (ordered.programOrder _ _ (f.site.fits 166) (f.site.fits 201) f.sampleOrder)
+  obtain ⟨a,lt,_⟩ := (ReadyOrigin.owed_at_sample ordered f).1
+  have one : JMM.rank x 1 = 1 := rfl
+  have endAt := f.endTick.trans one
+  omega
 
 #print axioms memory_order_alone
 end RefTracker.Bridge.MemoryBoundary

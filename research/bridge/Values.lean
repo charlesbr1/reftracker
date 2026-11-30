@@ -215,7 +215,9 @@ theorem sole_value_condition (i : Input) :
   rw [sole_path_values]
   cases text : i.fields.text <;> cases zero : i.fields.zero <;>
     by_cases count : i.read i.current = 2 <;> by_cases number : i.fields.number = 0 <;>
-    by_cases pins : i.pins i.current = 0 <;> simp [soleTests,enabled,passed,text,zero,count,number,pins,bne]
+    by_cases pins : i.pins i.current = 0 <;>
+      simp [soleTests, enabled, passed, text, zero, count, number, pins, bne,
+        and_assoc, and_left_comm, and_comm]
 
 /-- The caller still owns its right during the shortcut's reads. The fields
     are observations of one stable checkout, rather than an atomic triple. -/

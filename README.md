@@ -86,7 +86,7 @@ static boolean reportChecksum(Frame frame, String captureId, IntConsumer report)
 
 Choose an id distinct from any earlier checkout of the same object that a pending request could name. Reading the id from the frame when the task wakes up would identify the current checkout. For mandatory work, send a reserved right. A direct handoff needs **no id**.
 
-The published API compares `String` values. Reuse a string you already have. For numeric sequences, a primitive `long` can avoid decimal formatting and boxing. In our single-reader prototype, an existing string and a primitive long both reached about 60 M checked acquire/return pairs per second. Formatting an 18-digit number for each lookup reached 40 M/s and allocated 32 B per lookup. [Id benchmark and generic key design](research/checkout-ids/README.md)
+An id can be a `String` or a primitive `long`. In the subclass, call `setCheckoutId(captureId)` once, after filling the frame and before publishing it. Every `long` is valid, including zero. `42L` and `"42"` are distinct keys. Comparison uses primitive equality or `String.equals` and never calls application code. Keeping a numeric sequence in its original form avoids boxing and decimal formatting. [Checkout id benchmarks](research/checkout-ids/README.md)
 
 ## Supply the pool
 
@@ -99,14 +99,19 @@ static final class Frame extends RefTracker {
 
     void prepare(String captureId, byte value) {
         Arrays.fill(bytes, value);
-        id = captureId;
+        setCheckoutId(captureId);
+    }
+
+    void prepare(long captureId, byte value) {
+        Arrays.fill(bytes, value);
+        setCheckoutId(captureId);
     }
 
     @Override protected void release() { pool.add(this); }
 }
 ```
 
-Create the frames once and size this pool for all of them. On checkout the producer owns one right. Initialize the payload and, if checked lookups are needed, assign a non-null id before publishing through a thread-safe channel. In `release()`, clear any payload references that should be discarded **before** adding the object to the pool. A new checkout can begin immediately. Concurrent writes to payload data require their own synchronization.
+Create the frames once and size this pool for all of them. On checkout the producer owns one right. Initialize the payload and, if checked lookups are needed, set a numeric or non-null text id before publishing through a thread-safe channel. In `release()`, clear any payload references that should be discarded **before** adding the object to the pool. A new checkout can begin immediately. Concurrent writes to payload data require their own synchronization.
 
 ## API
 
@@ -114,17 +119,17 @@ Create the frames once and size this pool for all of them. On checkout the produ
 
 | Member | Contract |
 |---|---|
-| `protected RefTracker()`, `protected volatile String id` | Start with one right. For checked acquisition, the subclass assigns a non-null id before publication. The tracker clears it before recycling. |
+| `protected RefTracker()`, `setCheckoutId(String)`, `setCheckoutId(long)` | Start with one right. For checked lookup, set one stable key before publication. The protected `String id` field remains available to existing subclasses. The final return invalidates the key before recycling. |
 | `retainOwnedReference()`, `retainOwnedReferences(int n)` | Already own a right and keep it throughout the call. Success adds one or n rights. A refusal adds none. Zero is a successful no-op. Negative n throws. Each concurrent caller needs its own right. |
 | `releaseReference()` | Return one owned right exactly once. The thread that returns the last one calls the subclass's `release()`. |
-| `releaseReference(String id)` | Same ownership precondition. On a mismatch the holder keeps the right and still owes its return. Null means unconditional return. Duplicate returns for the same checkout can consume someone else's right. |
-| `acquireReference(String id)` | Starting from a possibly stale Java reference, try to acquire one right for that checkout. Returns false on mismatch, retirement or admission limit. Null is invalid. |
+| `releaseReference(String id)`, `releaseReference(long id)` | Same ownership precondition. On a mismatch the holder keeps the right and still owes its return. Only the text overload accepts null for an unconditional return. A numeric zero must match. Duplicate returns for the same checkout can consume someone else's right. |
+| `acquireReference(String id)`, `acquireReference(long id)` | Starting from a possibly stale Java reference, try to acquire one right for that checkout. Returns false on mismatch, retirement or admission limit. Null is invalid. |
 | `RefTracker.tryUse(item, id, action)` | On success, run the action synchronously and return the right even if it throws. Returns false if acquisition failed. |
 | `RefTracker.tryBorrow(item, id)` | Return a thread-confined `Borrow<T>` or null. `get()` requires an open handle on its owner thread. `close()` returns its right and repeated closes are harmless. |
 | `protected abstract void release()` | Implement cleanup and publication back to your pool. A callback can immediately start another checkout. |
 
 ```java
-static int readHeaderIfLive(Frame frame, String captureId) {
+static int readHeaderIfLive(Frame frame, long captureId) {
     try (var borrow = RefTracker.tryBorrow(frame, captureId)) {
         return borrow == null ? -1 : Byte.toUnsignedInt(borrow.get().bytes[0]);
     }
@@ -156,6 +161,8 @@ At **1 MiB per frame**, RefTracker completed **2,388 messages/s**, Netty **2,408
 
 ![Large-frame throughput differences and observed ranges](docs/charts/slow-large-en.svg)
 
+The throughput, GC and memory figures for pooled delivery predate numeric ids. The checked-id benchmark measures both current overloads.
+
 **Memory comes down to what stays live.** At 1 MiB with 16 pending tasks, RefTracker and Netty occupied about 34 MiB of Java heap, compared with 42 MiB for either copy strategy. After all returns, RefTracker kept 33.7 MiB ready for reuse and the GC-only case fell to 1.7 MiB. At that same checkpoint their whole-process RSS was about 77 and 119 MiB respectively. Those are two different measurements of the same JVMs.
 
 Measured on a MacBook Air M2 (4 performance + 4 efficiency cores, 16 GiB), macOS arm64, HotSpot 27.0.1.1 and G1. **12 sizes from 64 B to 1 MiB**, four independent throughput forks per size and mode. The tables include the allocation cost and both fresh and preallocated copy baselines. [Results, method and reproduction](docs/async-handoff.md)
@@ -172,7 +179,7 @@ javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java exa
 java -ea -cp build/example WorkerHandoff
 ```
 
-The check script compiles the packaged class and example, checks Javadoc, compares the compiled implementation with the benchmark input, and runs bytecode and concurrency tests on the published class. Set `JAVA_HOME` to a full JDK. Python 3.9+ is also required.
+The check script compiles the packaged class and example, checks Javadoc, checks binary compatibility with a text-only client, and runs bytecode and concurrency tests on the published class. Set `JAVA_HOME` to a full JDK. Python 3.9+ is also required.
 
 ```sh
 sh scripts/check.sh

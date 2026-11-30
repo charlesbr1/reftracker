@@ -21,31 +21,39 @@ public class VerificationPauses {
         if (!ok) throw new AssertionError();
     }
     static void resumeWorkers() { System.out.println("Reprise des threads suspendus."); }
-    static void scenario(String mode) throws Exception {
+    static void scenario(String mode, boolean numeric) throws Exception {
 
         Item t = new Item();
         Thread[] workers = new Thread[PAUSED_CALLS];
         AtomicBoolean wrong = new AtomicBoolean();
         for (int i = 0; i < workers.length; i++) {
             String identity = "ancienne-" + i;
-            t.checkout(identity);
+            long numericId = i - 1L;
+            if (numeric) t.setCheckoutId(numericId);
+            else t.checkout(identity);
             workers[i] = new Thread(() -> {
-                if (t.acquireReference(identity)) {
+                if (numeric ? t.acquireReference(numericId) : t.acquireReference(identity)) {
                     wrong.set(true);
                 }
             }, "pause-" + i);
             workers[i].start();
             check(System.in.read() == 'P');
-            t.releaseReference(identity);
+            if (numeric) t.releaseReference(numericId);
+            else t.releaseReference(identity);
             check(t.callbacks == i + 1);
         }
         // All delayed operations remain parked through 100 more checkouts.
         for (int i = 0; i < 100; i++) {
             String identity = "tournant-" + i;
-            t.checkout(identity);
-            check(t.acquireReference(identity));
+            if (i % 2 == 0) {
+                t.setCheckoutId(1000L + i);
+                check(t.acquireReference(1000L + i));
+            } else {
+                t.checkout(identity);
+                check(t.acquireReference(identity));
+            }
             t.releaseReference();
-            t.releaseReference(identity);
+            t.releaseReference();
             check(t.callbacks == workers.length + i + 1);
         }
         t.checkout("active");
@@ -57,14 +65,14 @@ public class VerificationPauses {
         check(t.callbacks == workers.length + 100);
         t.releaseReference();
         check(t.callbacks == workers.length + 101);
-        System.out.println(mode + " : trois appels retardés, 100 recyclages, droits intacts.");
+        System.out.println((numeric ? "long " : "String ") + mode + " : trois appels retardés, 100 recyclages, droits intacts.");
     }
     static int sourceLine(Path source, String pattern) throws Exception {
         List<String> lines = Files.readAllLines(source);
         boolean inAcquisition = false;
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (line.startsWith("    public final boolean acquireReference(")) inAcquisition = true;
+            if (line.startsWith("    private boolean acquireById(")) inAcquisition = true;
             if (inAcquisition && line.contains(pattern)) return i + 1;
             if (inAcquisition && line.equals("    }")) break;
         }
@@ -75,7 +83,7 @@ public class VerificationPauses {
         req.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
         req.enable();
     }
-    static void run(Path source, String mode) throws Exception {
+    static void run(Path source, String mode, boolean numeric) throws Exception {
         String marker;
         switch (mode) {
             case "avant-protection": marker = "cell.ensureStandby()"; break;
@@ -86,7 +94,7 @@ public class VerificationPauses {
         int line = sourceLine(source, marker);
         LaunchingConnector launch = Bootstrap.virtualMachineManager().defaultConnector();
         Map<String, Connector.Argument> args = launch.defaultArguments();
-        args.get("main").setValue("reftracker.VerificationPauses enfant " + mode);
+        args.get("main").setValue("reftracker.VerificationPauses enfant " + mode + " " + numeric);
         args.get("options").setValue("--add-modules jdk.jdi -cp \"" + System.getProperty("java.class.path") + "\"");
         VirtualMachine vm = launch.launch(args);
         Process child = vm.process();
@@ -135,13 +143,14 @@ public class VerificationPauses {
         }
     }
     public static void main(String[] args) throws Exception {
-        if (args.length == 2 && args[0].equals("enfant")) {
-            scenario(args[1]);
+        if (args.length == 3 && args[0].equals("enfant")) {
+            scenario(args[1], Boolean.parseBoolean(args[2]));
             return;
         }
         Path source = Path.of(args.length == 0 ? "RefTracker.java" : args[0]);
         for (String mode : new String[]{"avant-protection", "apres-pin", "apres-validation"}) {
-            run(source, mode);
+            run(source, mode, false);
+            run(source, mode, true);
         }
     }
 }

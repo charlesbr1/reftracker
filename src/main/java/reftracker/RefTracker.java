@@ -11,8 +11,10 @@ import java.util.function.Consumer;
  * counter unchanged. The final return calls {@link #release()} on the returning thread.
  *
  * <p>Fill the payload before publishing the object through a thread-safe channel.
- * Set {@link #id} before publication if clients will acquire by checkout id. A holder may read the payload until it transfers or returns
- * its right. Coordinate concurrent writes separately. Each right must be returned
+ * Set a checkout id before publication if clients will acquire by id. Use exactly one
+ * stable key per checkout and keep it distinct from any checkout of this object that
+ * a delayed request could still name. A holder may read the payload until it transfers
+ * or returns its right. Coordinate concurrent writes separately. Each right must be returned
  * exactly once, including rights for deliveries that were rejected.
  *
  * <p>The counter protocol is wait-free assuming bounded atomic primitives. Transferring
@@ -62,10 +64,44 @@ public abstract class RefTracker {
      * The tracker clears this field before invoking {@link #release()}.
      */
     protected volatile String id;
+    // Each numeric lookup tests one volatile field. Zero has its own presence bit
+    // so an idle frame matches no key and all 64-bit values remain available.
+    private volatile long numericId;
+    private volatile boolean zeroId;
     private volatile Cell current = new Cell();
 
     /** Creates a tracker with one right for its initial owner. */
     protected RefTracker() {}
+
+    /**
+     * Sets the text key for a freshly checked-out object. Call one setter once,
+     * after filling the payload and before publication. Assigning {@link #id}
+     * directly on a fresh checkout is equivalent.
+     * @throws IllegalStateException if the checkout already has an id
+     * @throws NullPointerException if the key is null on a fresh checkout
+     * @param key non-null checkout id
+     */
+    protected final void setCheckoutId(String key) {
+        requireUnsetId();
+        id = Objects.requireNonNull(key, "key");
+    }
+
+    /**
+     * Sets the numeric key for a freshly checked-out object. Call one setter once,
+     * after filling the payload and before publication.
+     * @throws IllegalStateException if the checkout already has an id
+     * @param key checkout id, including zero or either signed limit
+     */
+    protected final void setCheckoutId(long key) {
+        requireUnsetId();
+        if (key == 0L) zeroId = true;
+        else numericId = key;
+    }
+
+    private void requireUnsetId() {
+        if (id != null || numericId != 0L || zeroId)
+            throw new IllegalStateException("Checkout already has an id");
+    }
 
     /**
      * Recycles the object after the last right has been returned. Clear payload references
@@ -84,15 +120,33 @@ public abstract class RefTracker {
      * @throws NullPointerException if the id is null
      */
     public final boolean acquireReference(String expectedId) {
-        Objects.requireNonNull(expectedId, "expectedId");
+        return acquireById(Objects.requireNonNull(expectedId, "expectedId"), 0L);
+    }
+
+    /**
+     * Tries to acquire a right by numeric checkout id using primitive equality.
+     * @param expectedId numeric checkout to acquire
+     * @return true if the caller acquired a right and must return it
+     * @see #acquireReference(String)
+     */
+    public final boolean acquireReference(long expectedId) {
+        return acquireById(null, expectedId);
+    }
+
+    private boolean matches(String text, long number) {
+        if (text != null) return text.equals(id);
+        return number == 0L ? zeroId : numericId == number;
+    }
+
+    private boolean acquireById(String text, long number) {
         Cell cell = current;
-        if (!expectedId.equals(id)) return false;
+        if (!matches(text, number)) return false;
         cell.ensureStandby();
         long pinsBefore = (long) Cell.PINS.getAndAdd(cell, 1L);
         try {
             // This region does not call user code. Each probe occupies one live thread.
             if ((pinsBefore & Long.MAX_VALUE) >= MAX_ADMITTED_PROBES) return false;
-            if (current != cell || !expectedId.equals(id)) return false;
+            if (current != cell || !matches(text, number)) return false;
             long observed = cell.rights;
             if ((observed & CLOSED) != 0 || (observed >>> 1) >= ADMISSION_WATERMARK) return false;
             long previous = (long) Cell.RIGHTS.getAndAdd(cell, RIGHT);
@@ -145,6 +199,15 @@ public abstract class RefTracker {
     }
 
     /**
+     * Returns one owned right only if the numeric checkout id matches.
+     * A mismatch leaves the caller responsible for its right.
+     * @param expectedId numeric checkout id, including zero
+     */
+    public final void releaseReference(long expectedId) {
+        if (matches(null, expectedId)) releaseReference();
+    }
+
+    /**
      * Returns one owned right after the holder's final access. The caller must have
      * acquired, retained or received this right and must return it exactly once.
      */
@@ -166,6 +229,25 @@ public abstract class RefTracker {
     public static <T extends RefTracker> boolean tryUse(T item, String expectedId, Consumer<? super T> action) {
         Objects.requireNonNull(action, "action");
         if (!item.acquireReference(expectedId)) return false;
+        return useAcquired(item, action);
+    }
+
+    /**
+     * Runs an action while holding a right on the matching numeric checkout.
+     * @param <T> tracked object type
+     * @param item object to inspect
+     * @param expectedId numeric checkout to acquire
+     * @param action work to perform while the right is held
+     * @return true if the action ran to completion, false if acquisition failed
+     * @see #tryUse(RefTracker, String, Consumer)
+     */
+    public static <T extends RefTracker> boolean tryUse(T item, long expectedId, Consumer<? super T> action) {
+        Objects.requireNonNull(action, "action");
+        if (!item.acquireReference(expectedId)) return false;
+        return useAcquired(item, action);
+    }
+
+    private static <T extends RefTracker> boolean useAcquired(T item, Consumer<? super T> action) {
         try {
             action.accept(item);
         } catch (Throwable failure) {
@@ -196,6 +278,23 @@ public abstract class RefTracker {
      */
     public static <T extends RefTracker> Borrow<T> tryBorrow(T item, String expectedId) {
         if (!item.acquireReference(expectedId)) return null;
+        return borrowAcquired(item);
+    }
+
+    /**
+     * Acquires a scoped right on a numeric checkout. Use and close it on the acquiring thread.
+     * @param <T> tracked object type
+     * @param item object to borrow
+     * @param expectedId numeric checkout to acquire
+     * @return an open handle, or null if acquisition failed
+     * @see #tryBorrow(RefTracker, String)
+     */
+    public static <T extends RefTracker> Borrow<T> tryBorrow(T item, long expectedId) {
+        if (!item.acquireReference(expectedId)) return null;
+        return borrowAcquired(item);
+    }
+
+    private static <T extends RefTracker> Borrow<T> borrowAcquired(T item) {
         try {
             return new Borrow<>(item);
         } catch (Error failure) {
@@ -258,6 +357,8 @@ public abstract class RefTracker {
             if (previous != RIGHT || !Cell.RIGHTS.compareAndSet(cell, 0L, CLOSED)) return false;
         }
         id = null;
+        if (numericId != 0L) numericId = 0L;
+        else if (zeroId) zeroId = false;
         if (cell.pins != 0) {
             Cell successor = cell.standby;
             // Retiring this identity permanently lets Java collect a detached

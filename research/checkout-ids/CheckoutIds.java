@@ -13,9 +13,9 @@ public class CheckoutIds {
         @Override protected void release() { returns++; }
     }
 
-    static final class NumericFrame extends numeric.RefTracker {
+    static final class NumericFrame extends reftracker.RefTracker {
         int returns;
-        NumericFrame(long key) { id = key; }
+        NumericFrame(long key) { setCheckoutId(key); }
         @Override protected void release() { returns++; }
     }
 

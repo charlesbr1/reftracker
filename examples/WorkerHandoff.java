@@ -18,7 +18,12 @@ public final class WorkerHandoff {
 
         void prepare(String captureId, byte value) {
             Arrays.fill(bytes, value);
-            id = captureId;
+            setCheckoutId(captureId);
+        }
+
+        void prepare(long captureId, byte value) {
+            Arrays.fill(bytes, value);
+            setCheckoutId(captureId);
         }
 
         @Override protected void release() { pool.add(this); }
@@ -95,7 +100,7 @@ public final class WorkerHandoff {
         return RefTracker.tryUse(frame, captureId, f -> report.accept(Arrays.hashCode(f.bytes)));
     }
 
-    static int readHeaderIfLive(Frame frame, String captureId) {
+    static int readHeaderIfLive(Frame frame, long captureId) {
         try (var borrow = RefTracker.tryBorrow(frame, captureId)) {
             return borrow == null ? -1 : Byte.toUnsignedInt(borrow.get().bytes[0]);
         }
@@ -124,14 +129,22 @@ public final class WorkerHandoff {
             next.prepare("capture-B", (byte) 7);
             if (frame != next || reportChecksum(frame, "capture-A", sum -> {
                 throw new AssertionError("Stale callback");
-            }) || readHeaderIfLive(frame, "capture-A") != -1)
+            }))
                 throw new AssertionError("Previous checkout accepted");
             int expectedHash = Arrays.hashCode(next.bytes);
             if (!reportChecksum(frame, "capture-B", sum -> {
                 if (sum != expectedHash) throw new AssertionError("Corrupt payload");
-            }) || readHeaderIfLive(frame, "capture-B") != 7)
+            }))
                 throw new AssertionError("Current checkout inaccessible");
         } finally { next.releaseReference(); }
+
+        Frame numeric = stock.remove();
+        try {
+            numeric.prepare(0L, (byte) 21);
+            if (readHeaderIfLive(numeric, 0L) != 21 || readHeaderIfLive(numeric, 1L) != -1)
+                throw new AssertionError("Wrong numeric checkout");
+        } finally { numeric.releaseReference(); }
+        if (readHeaderIfLive(numeric, 0L) != -1) throw new AssertionError("Idle frame accepted");
 
         Frame held = stock.remove();
         if (share(held, destinations) != 2) throw new AssertionError("Share failed");

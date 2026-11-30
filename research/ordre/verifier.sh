@@ -5,3 +5,4 @@ checker=${LEAN:-lean}
 "$checker" --version
 "$checker" Reutilisation.lean
 "$checker" Detach.lean
+"$checker" CheckoutKey.lean

@@ -86,7 +86,7 @@ static boolean reportChecksum(Frame frame, String captureId, IntConsumer report)
 
 Choisir un id distinct de tout ancien emprunt du même objet qu’une demande en attente pourrait encore désigner. Relire l’id sur la trame au réveil du diagnostic désignerait l’emprunt actuel. Pour un traitement obligatoire, transmettre un droit réservé. Le transfert direct ne nécessite **aucun id**.
 
-L’API publiée compare des `String` par valeur. On peut réutiliser une chaîne déjà disponible. Pour une séquence numérique, un `long` primitif peut éviter la conversion décimale et le boxing. Avec un lecteur, notre prototype atteint environ 60 M de prises/restitutions par seconde avec une chaîne existante comme avec un long primitif. Convertir un nombre de 18 chiffres en chaîne à chaque prise ramène le débit à 40 M/s et alloue 32 octets par prise. [Mesures sur les id et clés génériques](research/checkout-ids/README.md)
+L’id peut être une `String` ou un `long` primitif. Dans la sous-classe, appeler `setCheckoutId(captureId)` une fois, après avoir rempli la trame et avant de la publier. Tous les `long` sont utilisables, y compris zéro. `42L` et `"42"` désignent des clés distinctes. La comparaison utilise `==` sur les nombres et `String.equals` sur le texte. Elle n’appelle aucun code fourni par l’application. Conserver la séquence numérique évite le boxing et la conversion décimale. [Mesures sur les id](research/checkout-ids/README.md)
 
 ## Fournir son pool
 
@@ -99,14 +99,19 @@ static final class Frame extends RefTracker {
 
     void prepare(String captureId, byte value) {
         Arrays.fill(bytes, value);
-        id = captureId;
+        setCheckoutId(captureId);
+    }
+
+    void prepare(long captureId, byte value) {
+        Arrays.fill(bytes, value);
+        setCheckoutId(captureId);
     }
 
     @Override protected void release() { pool.add(this); }
 }
 ```
 
-Créer les trames une fois et dimensionner ce pool pour les contenir toutes. À l’emprunt, le producteur possède un droit. Il initialise le contenu et, si la prise par id est utilisée, attribue un id non nul avant de publier à travers un canal thread-safe. Dans `release()`, effacer les références aux données à abandonner **avant** de remettre la trame au pool. Un nouvel emprunt peut commencer aussitôt. Des écritures concurrentes dans la trame nécessitent leur propre synchronisation.
+Créer les trames une fois et dimensionner ce pool pour les contenir toutes. À l’emprunt, le producteur possède un droit. Il initialise le contenu et, si la prise par id est utilisée, choisit un nombre ou une chaîne non nulle comme id avant de publier à travers un canal thread-safe. Dans `release()`, effacer les références aux données à abandonner **avant** de remettre la trame au pool. Un nouvel emprunt peut commencer aussitôt. Des écritures concurrentes dans la trame nécessitent leur propre synchronisation.
 
 ## API
 
@@ -114,17 +119,17 @@ Créer les trames une fois et dimensionner ce pool pour les contenir toutes. À 
 
 | Membre | Contrat |
 |---|---|
-| `protected RefTracker()`, `protected volatile String id` | Un droit initial. Pour autoriser la prise par id, la sous-classe attribue un id non nul avant publication. Le tracker l’efface avant le recyclage. |
+| `protected RefTracker()`, `setCheckoutId(String)`, `setCheckoutId(long)` | Un droit initial. Pour la prise par id, choisir une clé stable avant publication. Le champ protégé `String id` reste disponible pour le code existant. Le dernier retour invalide la clé avant le recyclage. |
 | `retainOwnedReference()`, `retainOwnedReferences(int n)` | Conserver son droit pendant tout l’appel. Un succès ajoute un ou n droits. Un refus n’en ajoute aucun. Zéro réussit sans rien changer. Un n négatif lève une exception. Chaque appelant concurrent doit détenir son propre droit. |
 | `releaseReference()` | Rendre exactement une fois un droit détenu. Le thread qui rend le dernier exécute `release()`. |
-| `releaseReference(String id)` | Même condition de possession. Si l’id diffère, le détenteur conserve son droit et doit encore le rendre. Null signifie une restitution inconditionnelle. Un deuxième retour pour le même emprunt risque de consommer le droit d’un autre. |
-| `acquireReference(String id)` | Tenter de prendre un droit pour cet emprunt depuis une référence Java potentiellement périmée. Renvoie false si l’id diffère, si l’emprunt se termine ou si la limite d’admission est atteinte. Null est invalide. |
+| `releaseReference(String id)`, `releaseReference(long id)` | Même condition de possession. Si l’id diffère, le détenteur conserve son droit et doit encore le rendre. Seule la surcharge texte accepte null pour un retour inconditionnel. Le nombre zéro doit correspondre. Un deuxième retour pour le même emprunt risque de consommer le droit d’un autre. |
+| `acquireReference(String id)`, `acquireReference(long id)` | Tenter de prendre un droit pour cet emprunt depuis une référence Java potentiellement périmée. Renvoie false si l’id diffère, si l’emprunt se termine ou si la limite d’admission est atteinte. Null est invalide. |
 | `RefTracker.tryUse(item, id, action)` | En cas de succès, exécuter l’action sur le thread appelant et rendre le droit, même si l’action lève une exception. Renvoie false si la prise échoue. |
 | `RefTracker.tryBorrow(item, id)` | Fournir un `Borrow<T>` local au thread, ou null. `get()` exige un emprunt ouvert sur son thread. `close()` le rend une fois, même après plusieurs appels. |
 | `protected abstract void release()` | Implémenter le nettoyage et le retour au pool. Le callback peut déclencher immédiatement un nouvel emprunt. |
 
 ```java
-static int readHeaderIfLive(Frame frame, String captureId) {
+static int readHeaderIfLive(Frame frame, long captureId) {
     try (var borrow = RefTracker.tryBorrow(frame, captureId)) {
         return borrow == null ? -1 : Byte.toUnsignedInt(borrow.get().bytes[0]);
     }
@@ -156,6 +161,8 @@ Le producteur publie dans un **Disruptor à quatre cases**. Le worker de l’ann
 
 ![Écarts mesurés sur les grandes trames et dispersion par ronde](docs/charts/slow-large-fr.svg)
 
+Les mesures de débit, de GC et de mémoire ci-dessous précèdent l’ajout des id numériques. Les mesures de prise par id portent sur les deux surcharges actuelles.
+
 **Pour la mémoire, la différence vient des tableaux qui restent vivants.** À 1 Mio avec 16 tâches en attente, RefTracker et Netty occupent environ 34 Mio de tas Java, contre 42 Mio pour les deux variantes à copie. Après restitution, RefTracker conserve 33,7 Mio pour réemploi et le témoin GC redescend à 1,7 Mio. Au même instant, leurs processus occupent environ 77 et 119 Mio de RAM résidente respectivement. Ce sont deux mesures différentes sur les mêmes JVM.
 
 Mesures sur MacBook Air M2 (4 cœurs performance + 4 efficacité, 16 Gio), macOS arm64, HotSpot 27.0.1.1 et G1. **12 tailles de 64 octets à 1 Mio**, quatre JVM de débit indépendantes par taille et par mode. Les tableaux précisent le coût d’allocation et distinguent la copie neuve de la copie préallouée. [Résultats, protocole et reproduction](docs/async-handoff.fr.md)
@@ -172,7 +179,7 @@ javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java exa
 java -ea -cp build/example WorkerHandoff
 ```
 
-Le script vérifie la Javadoc, l’exemple, l’équivalence du bytecode avec la version mesurée et les entrelacements concurrents sur la classe publiée. Définir `JAVA_HOME` vers un JDK complet et installer Python 3.9+.
+Le script vérifie la Javadoc, l’exemple, la compatibilité binaire d’un ancien client texte et les entrelacements concurrents sur la classe publiée. Définir `JAVA_HOME` vers un JDK complet et installer Python 3.9+.
 
 ```sh
 sh scripts/check.sh

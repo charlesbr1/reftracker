@@ -10,6 +10,7 @@ j="$JAVA_HOME/bin/java"
 shasum -a 256 "$src"
 "$JAVA_HOME/bin/javac" --release 21 -Xlint:all -Werror --add-modules jdk.jdi -g -d "$classes" "$src" ./*.java
 "$j" -ea -cp "$classes" reftracker.VerifierDirect
+"$j" -ea -cp "$classes" reftracker.NumericCheckout
 python3 bytecode.py "$classes"
 for scenario in aba mark; do
     "$j" -ea --add-modules jdk.jdi -cp "$classes" reftracker.RestitutionSuspendue "$src" "$scenario"

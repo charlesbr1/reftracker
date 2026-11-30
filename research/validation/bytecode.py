@@ -47,7 +47,11 @@ def inspect(key, allowed_calls, max_rmw):
     return code
 
 inspect("RefTracker public final boolean acquireReference(java.lang.String);",
-        ("Objects.requireNonNull:", "String.equals:", "Cell.ensureStandby:",
+        ("Objects.requireNonNull:", "Method acquireById:"), 0)
+inspect("RefTracker public final boolean acquireReference(long);", ("Method acquireById:",), 0)
+inspect("RefTracker private boolean matches(java.lang.String, long);", ("String.equals:",), 0)
+inspect("RefTracker private boolean acquireById(java.lang.String, long);",
+        ("Method matches:", "Cell.ensureStandby:",
          "VarHandle.getAndAdd:", "VarHandle.getAndBitwiseOr:"), 4)
 inspect("RefTracker public final boolean retainOwnedReferences(int);",
         ("VarHandle.getAndAdd:",), 1)

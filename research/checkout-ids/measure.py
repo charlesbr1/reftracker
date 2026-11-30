@@ -21,18 +21,11 @@ def replace(source, before, after, count):
     return source.replace(before, after)
 
 
-def prototype(source, package, key_type):
-    source = replace(source, 'package reftracker;', f'package {package};', 1)
-    source = replace(source, 'volatile String id;', f'volatile {key_type} id;', 1)
-    source = replace(source, 'String expectedId', f'{key_type} expectedId', 4)
-    if key_type == 'long':
-        source = replace(source, 'Objects.requireNonNull(expectedId, "expectedId");',
-                         'if (expectedId == 0L) throw new IllegalArgumentException("Zero id");', 1)
-        source = replace(source, '!expectedId.equals(id)', 'expectedId != id', 2)
-        source = replace(source, 'expectedId == null || expectedId.equals(id)',
-                         'expectedId == 0L || expectedId == id', 1)
-        source = replace(source, 'id = null;', 'id = 0L;', 1)
-    return source
+def boxed_baseline():
+    source = (ROOT / 'research/source/RefTracker.java').read_text()
+    source = replace(source, 'volatile String id;', 'volatile Long id;', 1)
+    source = replace(source, 'String expectedId', 'Long expectedId', 4)
+    return 'package boxed;\n' + source
 
 
 def main():
@@ -50,11 +43,10 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, args.out.open('x') as results:
         build = Path(tmp)
         sources = [original, HERE / 'CheckoutIds.java']
-        for package, kind in [('numeric', 'long'), ('boxed', 'Long')]:
-            dest = build / package / 'RefTracker.java'
-            dest.parent.mkdir()
-            dest.write_text(prototype(original.read_text(), package, kind))
-            sources.append(dest)
+        dest = build / 'boxed' / 'RefTracker.java'
+        dest.parent.mkdir()
+        dest.write_text(boxed_baseline())
+        sources.append(dest)
         subprocess.run([jdk / 'javac', '--release', '21', '-cp', cp, '-processorpath', cp,
                         '-d', build, *sources], check=True)
         writer = csv.writer(results, lineterminator="\n")

@@ -23,15 +23,15 @@ Both counting modes use the same `ArrayBlockingQueue` stock. All five modes use 
 
 ## Completed throughput
 
-Thousands of completed messages per second. Each cell is the median of four fork means. The large-frame figure shows the median **within-round** percentage difference relative to each alternative and the full observed range. Differences that straddle zero varied in direction between rounds.
+Thousands of completed messages per second. Each cell is the median of four fork means. The large-frame bars show absolute throughput in messages/s. The difference column compares each implementation’s median with RefTracker’s median at the same size.
 
-At 1 MiB, RefTracker’s median paired differences were −0.3% against Netty, −0.6% against the pooled copy, +1.8% against the fresh copy and +2.6% against GC. Each comparison changed direction across the four rounds. The run establishes that sharing eliminates a payload copy. It gives no consistent throughput winner at this size.
+Comparing variants within each round at 1 MiB, RefTracker’s median paired differences were −0.3% against Netty, −0.6% against the pooled copy, +1.8% against the fresh copy and +2.6% against GC. Each comparison changed direction across the four rounds. The run establishes that sharing eliminates a payload copy. It gives no consistent throughput winner at this size.
 
 {{SPEED}}
 
 ![Throughput across twelve frame sizes](charts/slow-throughput-en.svg)
 
-![Paired throughput differences for large frames](charts/slow-large-en.svg)
+![Completed messages per second for five implementations from 128 KiB to 1 MiB, with differences relative to RefTracker](charts/slow-large-en.svg)
 
 ## Allocation per message
 

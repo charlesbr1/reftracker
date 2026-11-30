@@ -159,7 +159,7 @@ Le producteur publie dans un **Disruptor à quatre cases**. Le worker de l’ann
 
 À **1 Mio par trame**, RefTracker termine **2 388 messages/s**, Netty **2 408**, Disruptor copiant vers un tampon préalloué **2 402**, Disruptor allouant une copie neuve **2 346**, et les objets neufs partagés via le GC **2 321**. À cette taille, le sens de chaque écart avec RefTracker a changé selon la ronde. RefTracker et Netty évitent tous deux de copier la trame entière et d’allouer un autre tableau. Au débit mesuré, la copie neuve duplique environ 2,3 Gio de données par seconde. Le témoin GC évite lui aussi la copie, mais alloue un tableau neuf à chaque publication.
 
-![Écarts mesurés sur les grandes trames et dispersion par ronde](docs/charts/slow-large-fr.svg)
+![Débit en messages par seconde pour cinq variantes, de 128 Kio à 1 Mio, et écart relatif à RefTracker](docs/charts/slow-large-fr.svg)
 
 Les mesures de débit, de GC et de mémoire ci-dessous précèdent l’ajout des id numériques. Les mesures de prise par id portent sur les deux surcharges actuelles.
 

@@ -23,15 +23,15 @@ Les deux compteurs emploient le même stock `ArrayBlockingQueue`. Les cinq modes
 
 ## Débit des tâches terminées
 
-Milliers de messages terminés par seconde. Chaque cellule indique la médiane des quatre moyennes par JVM. Le graphique des grandes trames affiche la médiane des écarts en pourcentage calculés **dans chaque ronde** face à chaque alternative, ainsi que leur étendue. Une étendue qui traverse zéro indique que le classement a changé selon la ronde.
+Milliers de messages terminés par seconde. Chaque cellule indique la médiane des quatre moyennes par JVM. Les barres des grandes trames indiquent le débit absolu en messages/s. La colonne « Écart » compare la médiane de chaque variante à celle de RefTracker pour la même taille.
 
-À 1 Mio, les écarts médians appariés de RefTracker sont de −0,3 % face à Netty, −0,6 % face à la copie réutilisée, +1,8 % face à la copie neuve et +2,6 % face au GC. Le sens de chacun de ces écarts change selon la ronde. Le partage évite bien une copie entière, sans vainqueur constant en débit à cette taille.
+Si l’on compare les variantes ronde par ronde à 1 Mio, les écarts médians appariés de RefTracker sont de −0,3 % face à Netty, −0,6 % face à la copie réutilisée, +1,8 % face à la copie neuve et +2,6 % face au GC. Le sens de chacun de ces écarts change selon la ronde. Le partage évite bien une copie entière, sans vainqueur constant en débit à cette taille.
 
 {{SPEED}}
 
 ![Débit pour douze tailles de trame](charts/slow-throughput-fr.svg)
 
-![Écarts de débit appariés sur les grandes trames](charts/slow-large-fr.svg)
+![Débit en messages par seconde pour cinq variantes, de 128 Kio à 1 Mio, et écart relatif à RefTracker](charts/slow-large-fr.svg)
 
 ## Octets alloués par message
 

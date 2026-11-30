@@ -9,7 +9,7 @@ from statistics import mean, median
 import matplotlib
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
-from matplotlib.ticker import FuncFormatter, MaxNLocator
+from matplotlib.ticker import FuncFormatter
 from slow import MODES, SIZES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,10 +69,6 @@ def rate(points,size,mode):
     return median(points[i,size,mode][0] for i in range(1,5))
 
 
-def ranges(points,size,other):
-    return [100*(points[i,size,"tracked"][0]/points[i,size,other][0]-1) for i in range(1,5)]
-
-
 def finish(fig,name,lang):
     path = ROOT / f"docs/charts/slow-{name}-{lang}.svg"
     fig.savefig(path,format="svg",metadata={"Date":None},facecolor="white")
@@ -106,35 +102,48 @@ def throughput_plot(points,lang):
     finish(fig,"throughput",lang)
 
 
-def large_plot(points,lang):
+def large_plot(points, lang):
     fr = lang == "fr"
-    fig,axes = plt.subplots(1,4,figsize=(10.8,3.95),sharey=True,sharex=True)
-    fig.subplots_adjust(left=.16,right=.97,top=.68,bottom=.23,wspace=.20)
-    fig.text(.03,.91,"Grandes trames : écart de débit de RefTracker" if fr else "Large frames: RefTracker throughput difference",
-             fontsize=18,weight="bold")
-    fig.text(.03,.81,"Point : médiane des quatre écarts appariés. Trait : du minimum au maximum observé." if fr else
-             "Dots show the median paired difference across four rounds. Lines span the observed minimum and maximum.",
-             fontsize=10,color="#48646c")
-    modes=("netty","gc","pooledCopy","copy")
-    ds=[v for s in LARGE for m in modes for v in ranges(points,s,m)]
-    low=min(0,min(ds));high=max(0,max(ds));span=max(high-low,20)
-    for ax,s in zip(axes,LARGE):
-        ax.set_title(label(s,lang),fontsize=11,fontweight="bold")
-        ax.axvline(0,color="#6b8086",ls="--",lw=1)
-        for i,m in enumerate(modes):
-            d=ranges(points,s,m)
-            ax.plot([min(d),max(d)],[i,i],color=COLORS[m],lw=2,alpha=.75)
-            ax.scatter(median(d),i,s=48,color=COLORS[m],marker=MARKERS[m],zorder=3)
-        ax.set_xlim(low-.08*span,high+.08*span)
-        ax.set_ylim(3.6,-.6)
-        ax.xaxis.set_major_locator(MaxNLocator(nbins=5,steps=[1,2,5,10]))
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda v,_:f"{v:+.0f}%" if v else "0%"))
-        ax.tick_params(length=0,pad=5,labelsize=9)
-        ax.grid(axis="y",color="#e1ebeb",lw=.6)
-    axes[0].set_yticks(range(4),[NAMES[lang][m] for m in modes])
-    fig.text(.16,.08,"À droite de zéro, RefTracker termine davantage de messages par seconde." if fr else
-             "To the right of zero, RefTracker completes more messages per second.",fontsize=10,color="#48646c")
-    finish(fig,"large",lang)
+    fig, axes = plt.subplots(2, 2, figsize=(12, 6.65))
+    fig.subplots_adjust(left=.135, right=.91, top=.765, bottom=.13, wspace=.86, hspace=.66)
+    fig.text(.03, .94, "Débit mesuré sur les grandes trames" if fr else "Measured throughput for large frames",
+             fontsize=20, weight="bold")
+    fig.text(.03, .883, "Messages terminés par seconde · médiane de quatre JVM par variante" if fr else
+             "Completed messages per second · median of four JVM forks per implementation",
+             fontsize=12, color="#48646c")
+
+    for ax, size in zip(axes.flat, LARGE):
+        values = [rate(points, size, mode) for mode in ORDER]
+        reference = rate(points, size, "tracked")
+        peak = max(values)
+        decade = 10 ** math.floor(math.log10(peak))
+        limit = next(multiplier * decade for multiplier in (1, 2, 2.5, 5, 10) if multiplier * decade >= peak)
+        ax.set_xlim(0, limit)
+        ax.set_ylim(len(ORDER) - .5, -.5)
+        ax.set_yticks(range(len(ORDER)), [NAMES[lang][mode] for mode in ORDER])
+        ax.set_xticks([0, limit / 2, limit], [fmt(x, lang, 0) for x in (0, limit / 2, limit)])
+        ax.set_axisbelow(True)
+        ax.grid(axis="x", color="#dbe5e7", lw=.8)
+        ax.tick_params(axis="both", length=0, pad=6)
+        ax.tick_params(axis="x", labelsize=9)
+        ax.set_title(label(size, lang), loc="left", fontweight="bold", fontsize=14, pad=9)
+        ax.text(1.22, 1.075, "Écart" if fr else "Diff.", transform=ax.transAxes, ha="right",
+                fontsize=10, color="#48646c")
+        bars = ax.barh(range(len(ORDER)), values, height=.74, color=[COLORS[m] for m in ORDER])
+        for bar, value, mode in zip(bars, values, ORDER):
+            y = bar.get_y() + bar.get_height() / 2
+            ax.annotate(fmt(value, lang, 0), (value, y), xytext=(-5, 0), textcoords="offset points",
+                        ha="right", va="center", fontsize=11, weight="bold", color="white")
+            delta = 100 * (value / reference - 1)
+            percent = ("+" if delta > 0 else "") + fmt(delta, lang, 1) + (" %" if fr else "%")
+            if mode == "tracked":
+                percent = "réf." if fr else "ref."
+            ax.text(1.22, y, percent,
+                    transform=ax.get_yaxis_transform(), ha="right", va="center", fontsize=10)
+    fig.text(.03, .035, "Écart entre médianes par rapport à RefTracker · échelle propre à chaque taille, depuis zéro" if fr else
+             "Differences compare medians with RefTracker · each size has its own scale starting at zero",
+             fontsize=10, color="#48646c")
+    finish(fig, "large", lang)
 
 
 def tables(points,lang):

@@ -159,7 +159,7 @@ A producer publishes frames through a **four-slot Disruptor**. The ring worker d
 
 At **1 MiB per frame**, RefTracker completed **2,388 messages/s**, Netty **2,408**, Disruptor copying into a preallocated buffer **2,402**, Disruptor allocating a new copy **2,346**, and fresh objects shared through GC **2,321**. Each comparison with RefTracker changed direction across the four rounds. Both RefTracker and Netty avoid a full payload copy and a new payload allocation. At its measured throughput, fresh copying duplicates about 2.3 GiB of payload each second. The GC-only handoff also avoids copying, but allocates a new array per publication.
 
-![Large-frame throughput differences and observed ranges](docs/charts/slow-large-en.svg)
+![Completed messages per second for five implementations from 128 KiB to 1 MiB, with differences relative to RefTracker](docs/charts/slow-large-en.svg)
 
 The throughput, GC and memory figures for pooled delivery predate numeric ids. The checked-id benchmark measures both current overloads.
 

@@ -2,6 +2,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import reftracker.PoolCheckout;
 
 /** Exercises pooled ownership and the failure paths used by the examples. */
 public final class WorkerHandoffChecks {

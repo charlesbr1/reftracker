@@ -2,76 +2,111 @@
 
 [English](README.md) · Français
 
-RefTracker permet à plusieurs tâches Java de travailler sur le même objet réutilisable. L’objet revient dans ton pool quand la dernière tâche a fini. Un *droit* donne à son détenteur la permission d’utiliser l’objet pendant cet emprunt. Il peut voyager avec un message. Tu choisis la classe, le stock et le canal de transmission. Aucun worker à inscrire, aucun ticket à créer par tâche.
+RefTracker permet à plusieurs workers Java de partager un objet de ton pool. Le producteur le remplit une fois. Chaque worker détient un *droit* d’utiliser cet emprunt. Le dernier retour remet l’objet au pool. Un worker peut passer son droit à un autre thread ou partager la trame avec d’autres lecteurs. Le protocole de comptage est **wait-free** sous l’hypothèse de primitives atomiques bornées. Le chemin direct permet **zéro allocation par tâche**.
 
-## 1. Passer la main à un autre worker
+## Du pool à deux workers
 
-A détient une trame et B doit poursuivre le travail. A transfère son droit existant à travers une file thread-safe. **Zéro modification du compteur.** Dès que la file accepte la trame, celle-ci reste réservée à B, même s’il démarre longtemps après.
+Le producteur prend une trame réutilisable, remplit ses 4 Kio et envoie la même instance à deux workers. Le premier lit l’en-tête, le second calcule une somme de contrôle. Chacun a sa propre file, donc **tous deux reçoivent la trame**. Le producteur peut poursuivre son travail dès la fin de l’envoi. Le pool minimal ci-dessous contient une trame. En préremplir plusieurs pour traiter plusieurs emprunts à la fois.
 
 ```java
-// A owns one right. This operation consumes it on either outcome.
-if (!inboxB.offer(frame)) {
+var pool = new ArrayBlockingQueue<Frame>(1);
+pool.add(new Frame(pool));
+var left = new ArrayBlockingQueue<Frame>(1);
+var right = new ArrayBlockingQueue<Frame>(1);
+var readers = List.of(left, right);
+
+var header = start(() -> processOne(left, f -> Byte.toUnsignedInt(f.bytes[0])));
+var checksum = start(() -> processOne(right, f -> Arrays.hashCode(f.bytes)));
+
+Frame frame = pool.take();
+Arrays.fill(frame.bytes, (byte) 42);
+int sent = share(frame, readers);
+```
+
+Ici, `start` lance un worker, `share` confie un droit à chaque file qui accepte la trame et `processOne` rend ce droit même si le traitement lève une exception. Ces trois fonctions appartiennent à l’exemple. Après `share`, le producteur doit acquérir un nouveau droit avant de réutiliser la trame. Une fois les deux droits rendus, le callback `release()` remet la trame dans le pool. [Exemple complet exécutable](examples/WorkerHandoff.java)
+
+```java
+static int processOne(ArrayBlockingQueue<Frame> inbox, ToIntFunction<Frame> work)
+        throws InterruptedException {
+    Frame frame = inbox.take();
+    try {
+        return work.applyAsInt(frame);
+    } finally {
+        frame.releaseReference();
+    }
+}
+```
+
+**Comptage de références *wait-free*.** Passer un droit existant ne touche pas au compteur. Partager avec plusieurs lecteurs supplémentaires prend une seule mise à jour atomique pour tout le lot en cas de succès. Rendre un droit prend au plus trois lectures-modifications-écritures atomiques. Si chaque primitive atomique est bornée, chaque appel termine son comptage en un nombre borné de ses propres étapes, même si un autre worker s’arrête. Un worker arrêté conserve toutefois sa trame. Les files de l’exemple peuvent bloquer, notamment `pool.take()` si toutes les trames sont empruntées. [Hypothèses et vérification](docs/verification.md)
+
+**Zéro allocation par tâche est possible.** On peut préallouer les trames et réutiliser les workers et les cases des files. Le transfert direct de droits ne crée rien par tâche. Avec trois lecteurs persistants, nous avons mesuré **0 octet alloué** par le producteur et les lecteurs sur 50 000 publications et 150 000 retours après échauffement. Dans un autre essai sur des trames de 1 Mio, G1 a signalé **0 collecte** avec RefTracker et **58 à 60** avec des trames neuves par JVM, sur les quatre intervalles de mesure de 300 ms réunis. Le recyclage peut réduire les variations de latence liées au GC. En contrepartie, le pool conserve sa mémoire entre deux pointes. L’ordonnancement, les files, les pauses JVM et le traitement influent aussi sur la latence. Ces mesures de débit et d’allocation n’établissent ni délai maximal ni p99 de bout en bout. [Test d’allocation](research/validation/AllocDirect.java) · [Charge et observations du GC](docs/async-handoff.fr.md)
+
+## Partager ou transmettre un droit
+
+Pour servir N workers en leur cédant le droit du producteur, réserver N − 1 droits supplémentaires *avant le premier envoi*. Cette fonction rend aussi les droits des envois refusés. La liste des destinataires reste fixe pendant l’envoi.
+
+```java
+static int share(Frame frame, List<ArrayBlockingQueue<Frame>> readers) {
+    int count = readers.size();
+    if (count == 0 || !frame.retainOwnedReferences(count - 1)) {
+        frame.releaseReference();
+        return 0;
+    }
+    int sent = 0;
+    try {
+        for (int i = 0; i < count; i++) {
+            if (readers.get(i).offer(frame)) sent++;
+        }
+        return sent;
+    } finally {
+        for (int i = sent; i < count; i++) frame.releaseReference();
+    }
+}
+```
+
+Pour relayer la trame d’un worker au suivant, transmettre directement le droit existant. Une fois la trame acceptée, le destinataire doit rendre le droit, même s’il s’exécute bien plus tard. Si l’expéditeur souhaite encore lire après l’envoi, il doit conserver un droit pour lui aussi. À l’arrêt, rendre les droits des trames acceptées puis écartées des files.
+
+```java
+static boolean handoff(Frame frame, ArrayBlockingQueue<Frame> inbox) {
+    if (inbox.offer(frame)) return true;
     frame.releaseReference();
-}
-// A has finished using the frame.
-
-Frame received = inboxB.take();
-try {
-    decode(received.bytes);
-} finally {
-    received.releaseReference();
+    return false;
 }
 ```
 
-## 2. Partager la trame entre plusieurs workers
+## Acquisition facultative par id d’emprunt
 
-A possède un droit et veut que B et C lisent les mêmes octets. Il ajoute **un** droit s’il passe la main, **deux** s’il continue à lire lui aussi. Il les réserve avant le premier envoi. Voici le cas où A a fini, y compris si une file est pleine.
+Un diagnostic qui peut ignorer une ancienne trame met en file la référence Java et l’id mémorisé à la publication. Il ne réserve aucun droit en attendant. `tryUse` exécute le contrôle sur le thread appelant si cet emprunt est encore accessible. Le contrôle peut lire la trame jusqu’à son retour.
 
 ```java
-if (!frame.retainOwnedReference()) {
-    frame.releaseReference();
-    return;
-}
-int pending = 2;
-try {
-    if (inboxB.offer(frame)) pending--;
-    if (inboxC.offer(frame)) pending--;
-} finally {
-    while (pending-- > 0) frame.releaseReference();
+static boolean reportChecksum(Frame frame, String captureId, IntConsumer report) {
+    return RefTracker.tryUse(frame, captureId, f -> report.accept(Arrays.hashCode(f.bytes)));
 }
 ```
 
-Chaque insertion réussie confie un droit à son destinataire. Chaque lecteur le rend après son dernier accès. Pour N destinataires et un expéditeur qui a fini, `retainOwnedReferences(N - 1)` ajoute tous les droits supplémentaires en une opération atomique (N ≥ 1). N’importe quel worker détenteur peut le faire. Si une file est vidée à l’arrêt, celui qui écarte les trames acceptées rend leurs droits. L’exemple exécutable utilise un relais, deux lecteurs et un stock d’une seule trame. [WorkerHandoff.java](examples/WorkerHandoff.java)
+Choisir un id distinct de tout ancien emprunt du même objet qu’une demande en attente pourrait encore désigner. Relire l’id sur la trame au réveil du diagnostic désignerait l’emprunt actuel. Pour un traitement obligatoire, transmettre un droit réservé. Le transfert direct ne nécessite **aucun id**.
 
-## 3. Examiner une capture si elle est encore disponible
+L’API publiée compare des `String` par valeur. On peut réutiliser une chaîne déjà disponible. Pour une séquence numérique, un `long` primitif peut éviter la conversion décimale et le boxing. Avec un lecteur, notre prototype atteint environ 60 M de prises/restitutions par seconde avec une chaîne existante comme avec un long primitif. Convertir un nombre de 18 chiffres en chaîne à chaque prise ramène le débit à 40 M/s et alloue 32 octets par prise. [Mesures sur les id et clés génériques](research/checkout-ids/README.md)
 
-Un diagnostic facultatif peut recevoir la référence Java et l’id de capture sans réserver la trame. Son retard dans la file ne bloque alors aucun recyclage. Au moment de lire, il tente de prendre un droit sur cette capture.
-
-```java
-boolean inspected = RefTracker.tryUse(frame, captureId, f -> inspect(f.bytes));
-```
-
-Le diagnostic peut laisser passer une ancienne capture. En cas de succès, il garde le droit pendant toute la lecture, même si le producteur finit entre-temps. Mémorise l’id à la publication. Le relire sur l’objet au réveil du diagnostic désignerait l’emprunt *actuel*. Choisis des id distincts tant qu’une ancienne demande peut encore arriver. Pour un calcul obligatoire, transmets un droit déjà réservé comme dans les deux premiers exemples.
-
-## Fournir son propre pool
+## Fournir son pool
 
 ```java
-final class Frame extends RefTracker {
+static final class Frame extends RefTracker {
     final byte[] bytes = new byte[4096];
-    private final ArrayBlockingQueue<Frame> stock;
+    private final ArrayBlockingQueue<Frame> pool;
 
-    Frame(ArrayBlockingQueue<Frame> stock) { this.stock = stock; }
+    Frame(ArrayBlockingQueue<Frame> pool) { this.pool = pool; }
 
     void prepare(String captureId, byte value) {
         Arrays.fill(bytes, value);
         id = captureId;
     }
 
-    @Override protected void release() { stock.add(this); }
+    @Override protected void release() { pool.add(this); }
 }
 ```
 
-Crée les trames une fois. À l’emprunt, le producteur possède un droit. Il initialise le contenu et l’id, puis publie la trame à travers un canal thread-safe. Dans `release()`, efface si nécessaire les références aux données précédentes **avant** de remettre la trame dans le stock. Un autre emprunt peut démarrer dès sa remise. Le stock d’exemple doit pouvoir accueillir toutes ses trames. Quand il est vide, c’est à l’application de choisir entre attendre et refuser du travail. Le comptage protège la durée d’utilisation. Des écritures concurrentes dans la trame nécessitent leur propre synchronisation.
+Créer les trames une fois et dimensionner ce pool pour les contenir toutes. À l’emprunt, le producteur possède un droit. Il initialise le contenu et, si la prise par id est utilisée, attribue un id non nul avant de publier à travers un canal thread-safe. Dans `release()`, effacer les références aux données à abandonner **avant** de remettre la trame au pool. Un nouvel emprunt peut commencer aussitôt. Des écritures concurrentes dans la trame nécessitent leur propre synchronisation.
 
 ## API
 
@@ -79,18 +114,20 @@ Crée les trames une fois. À l’emprunt, le producteur possède un droit. Il i
 
 | Membre | Contrat |
 |---|---|
-| `protected RefTracker()`, `protected volatile String id` | Un droit initial. La sous-classe attribue un id d’emprunt non nul avant publication. Le tracker l’efface avant le recyclage. |
+| `protected RefTracker()`, `protected volatile String id` | Un droit initial. Pour autoriser la prise par id, la sous-classe attribue un id non nul avant publication. Le tracker l’efface avant le recyclage. |
 | `retainOwnedReference()`, `retainOwnedReferences(int n)` | Conserver son droit pendant tout l’appel. Un succès ajoute un ou n droits. Un refus n’en ajoute aucun. Zéro réussit sans rien changer. Un n négatif lève une exception. Chaque appelant concurrent doit détenir son propre droit. |
 | `releaseReference()` | Rendre exactement une fois un droit détenu. Le thread qui rend le dernier exécute `release()`. |
-| `releaseReference(String id)` | Même condition de possession. Un autre id laisse le compte inchangé. Null signifie une restitution inconditionnelle. Un deuxième retour pour le même emprunt risque de consommer le droit d’un autre. |
+| `releaseReference(String id)` | Même condition de possession. Si l’id diffère, le détenteur conserve son droit et doit encore le rendre. Null signifie une restitution inconditionnelle. Un deuxième retour pour le même emprunt risque de consommer le droit d’un autre. |
 | `acquireReference(String id)` | Tenter de prendre un droit pour cet emprunt depuis une référence Java potentiellement périmée. Renvoie false si l’id diffère, si l’emprunt se termine ou si la limite d’admission est atteinte. Null est invalide. |
 | `RefTracker.tryUse(item, id, action)` | En cas de succès, exécuter l’action sur le thread appelant et rendre le droit, même si l’action lève une exception. Renvoie false si la prise échoue. |
 | `RefTracker.tryBorrow(item, id)` | Fournir un `Borrow<T>` local au thread, ou null. `get()` exige un emprunt ouvert sur son thread. `close()` le rend une fois, même après plusieurs appels. |
 | `protected abstract void release()` | Implémenter le nettoyage et le retour au pool. Le callback peut déclencher immédiatement un nouvel emprunt. |
 
 ```java
-try (var borrow = RefTracker.tryBorrow(frame, captureId)) {
-    if (borrow != null) inspect(borrow.get().bytes);
+static int readHeaderIfLive(Frame frame, String captureId) {
+    try (var borrow = RefTracker.tryBorrow(frame, captureId)) {
+        return borrow == null ? -1 : Byte.toUnsignedInt(borrow.get().bytes[0]);
+    }
 }
 ```
 
@@ -143,6 +180,6 @@ sh scripts/check.sh
 
 Pour générer la documentation HTML de l’API, exécuter `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-Le nombre d’étapes atomiques propres au protocole est borné si chaque primitive atomique est bornée (protocole *wait-free* dans ce modèle). Un ajout de plusieurs droits utilise une seule lecture-modification-écriture. Une restitution en utilise au plus trois. Le délai réel dépend aussi de la JVM, de la comparaison des id, des allocations éventuelles, du callback et du pool. Lean vérifie les bornes du compteur, les débordements, l’admission et le recyclage dans des modèles. La correspondance avec le Java et son modèle mémoire reste revue manuellement. Sur JDK 21 et 27, une mesure séparée a observé zéro octet alloué pour 50 000 publications et 150 000 restitutions directes après échauffement. [Preuves et vérifications](docs/verification.md)
+Lean vérifie les bornes du compteur, les débordements, l’admission et le recyclage dans des modèles. La correspondance avec le Java et son modèle mémoire reste revue manuellement. [Preuves et vérifications](docs/verification.md)
 
 [Licence MIT](LICENSE)

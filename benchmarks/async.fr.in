@@ -39,6 +39,8 @@ Octets par traitement terminé, mesurés par le profileur GC de JMH. Les deux va
 
 {{ALLOC}}
 
+À 1 Mio, le profileur GC de JMH a relevé **0 collecte** avec RefTracker dans chacune des quatre JVM. Avec des trames neuves, il a relevé **58, 58, 59 et 60 collectes**, pour respectivement **27, 23, 26 et 24 ms** de temps de collecte cumulé. Chaque JVM a fourni quatre intervalles de mesure de 300 ms après échauffement. Ces compteurs ne mesurent ni toute la consommation CPU du GC ni la latence individuelle des messages. [Observations brutes du GC](../benchmarks/results-slow/jmh.jsonl.gz)
+
 ## Quand la mémoire change le choix
 
 À **1 Mio**, avec **16 tâches retenues** et tous les droits du relais déjà rendus, la JVM indique environ **34 Mio** de tas occupé pour RefTracker et Netty, et **42 Mio** pour les deux stratégies de copie. Les quatre tableaux sources de l’anneau expliquent la charge utile vivante supplémentaire de la copie. Après vidage complet, le témoin GC revient à **1,7 Mio** de tas occupé, tandis que RefTracker garde **33,7 Mio** pour réemploi. G1 utilise ici des régions de 1 Mio. Un tableau de 1 Mio avec son en-tête occupe deux régions, ce qui explique que seize tableaux puissent représenter environ 32 Mio dans la comptabilité du tas. [G1 et les grands objets](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)

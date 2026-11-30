@@ -65,6 +65,8 @@ Bytes per completed message from the JMH GC profiler. The two allocating modes c
 | 512 KiB | 14.6 | 14.6 | 524,343.6 | 15.3 | 524,343.3 |
 | 1 MiB | 29.4 | 29.0 | 1,048,645.9 | 29.0 | 1,048,645.4 |
 
+For 1 MiB frames, the JMH GC profiler reported **0 collections** for RefTracker in each of four forks. With fresh frames it reported **58, 58, 59 and 60 collections**, with **27, 23, 26 and 24 ms** of aggregate collector time respectively. Each fork contributed four 300 ms measurement intervals after warmup. These counters give neither the CPU cost of all collector activity nor the latency of individual messages. [Raw GC observations](../benchmarks/results-slow/jmh.jsonl.gz)
+
 ## When memory affects the choice
 
 At **1 MiB**, with **16 tasks deliberately held** and all relay rights already returned, the JVM reported about **34 MiB** of occupied heap for RefTracker and Netty, and about **42 MiB** for either copy strategy. The four ring-owned source arrays explain the extra live payload in the copy modes. Once everything drained, the GC-only case fell to **1.7 MiB** of occupied heap, while RefTracker kept **33.7 MiB** for reuse. G1 chose 1 MiB regions here. A 1 MiB byte array plus its header occupies two regions, which explains why sixteen such arrays can account for roughly 32 MiB of heap occupancy. [G1 and humongous objects](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html)

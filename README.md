@@ -2,77 +2,111 @@
 
 English · [Français](README.fr.md)
 
-RefTracker lets several Java tasks share a reusable object and returns it to your pool when the last task finishes. You choose the frame type, the pool and the delivery channel. A *right* is one holder's permission to use one checkout of that object. It can travel with a message. There is no worker registration or per-task ticket.
+RefTracker lets Java workers share an object from your pool. The producer fills it once. Each worker holds a *right* to use that checkout, and the last return puts the object back in the pool. A worker can pass its right to another thread or share the frame with more readers. The counting protocol is **wait-free** assuming bounded atomic primitives. The direct path supports **zero allocations per task**.
 
-## 1. Pass a frame to the next worker
+## From the pool to two workers
 
-Suppose worker A owns a frame and worker B will finish the work. A hands its existing right to B through a thread-safe queue. This takes **zero reference-count updates**. With an accepted delivery the frame stays reserved even if B runs much later.
+One producer takes a reusable frame, fills its 4 KiB payload and sends the same frame to two workers. One reads the header and the other computes a checksum. Each has its own inbox so **both see the frame**. The producer can move on as soon as it has dispatched it. This minimal pool has one frame. Stock it with more frames to allow overlapping checkouts.
 
 ```java
-// A owns one right. This operation consumes it on either outcome.
-if (!inboxB.offer(frame)) {
-    frame.releaseReference();          // The queue rejected the delivery.
-}
-// A has finished using the frame.
+var pool = new ArrayBlockingQueue<Frame>(1);
+pool.add(new Frame(pool));
+var left = new ArrayBlockingQueue<Frame>(1);
+var right = new ArrayBlockingQueue<Frame>(1);
+var readers = List.of(left, right);
 
-// B owns the right after taking the frame.
-Frame received = inboxB.take();
-try {
-    decode(received.bytes);
-} finally {
-    received.releaseReference();
+var header = start(() -> processOne(left, f -> Byte.toUnsignedInt(f.bytes[0])));
+var checksum = start(() -> processOne(right, f -> Arrays.hashCode(f.bytes)));
+
+Frame frame = pool.take();
+Arrays.fill(frame.bytes, (byte) 42);
+int sent = share(frame, readers);
+```
+
+Here `start` launches a worker, `share` gives each accepting inbox one right, and `processOne` returns that right even if processing throws. These three helpers belong to the example. After calling `share`, the producer must acquire a new right before accessing the frame again. The frame's `release()` callback puts it back in the pool once both workers have returned their rights. [Run the complete example](examples/WorkerHandoff.java)
+
+```java
+static int processOne(ArrayBlockingQueue<Frame> inbox, ToIntFunction<Frame> work)
+        throws InterruptedException {
+    Frame frame = inbox.take();
+    try {
+        return work.applyAsInt(frame);
+    } finally {
+        frame.releaseReference();
+    }
 }
 ```
 
-## 2. Share the same frame with several workers
+**Wait-free reference counting.** Passing an existing right takes zero counter updates. Sharing with additional readers takes one atomic update for the whole batch on success. Returning a right takes at most three atomic read-modify-write operations. Assuming bounded atomic primitives, each call completes its bookkeeping in a bounded number of its own steps, even if another worker stops. A stopped worker still holds its frame. The example's queues can block, particularly `pool.take()` when all frames are in use. [Progress assumptions and verification](docs/verification.md)
 
-A owns one right and wants B and C to read the same bytes. Add **one** right if A is finished, or **two** if A will also keep reading. Reserve before publishing to the first queue. This example consumes A's initial right and handles either queue being full.
+**Zero allocation per task is possible.** Preallocate frames and reuse workers and delivery slots. The direct ownership path creates nothing per task. With three persistent readers, we measured **0 bytes allocated** by the producer and readers over 50,000 publications and 150,000 returns after warmup. In a separate benchmark with 1 MiB frames, G1 reported **0 collections** with RefTracker and **58–60** with fresh frames in each fork’s four 300 ms measurement intervals combined. Reuse can reduce GC-related latency variation, while retaining pool memory between bursts. Scheduling, queueing, JVM pauses and application code still affect latency. These runs measured throughput and allocations. They establish no end-to-end latency bound or p99. [Allocation test](research/validation/AllocDirect.java) · [Workload and GC observations](docs/async-handoff.md)
+
+## Sharing and passing a right
+
+To deliver to N workers and give up the producer’s right, reserve N − 1 extra rights *before the first send*. The following helper also returns rights for rejected deliveries. The destination list is fixed during dispatch.
 
 ```java
-if (!frame.retainOwnedReference()) {
+static int share(Frame frame, List<ArrayBlockingQueue<Frame>> readers) {
+    int count = readers.size();
+    if (count == 0 || !frame.retainOwnedReferences(count - 1)) {
+        frame.releaseReference();
+        return 0;
+    }
+    int sent = 0;
+    try {
+        for (int i = 0; i < count; i++) {
+            if (readers.get(i).offer(frame)) sent++;
+        }
+        return sent;
+    } finally {
+        for (int i = sent; i < count; i++) frame.releaseReference();
+    }
+}
+```
+
+To pass a frame from one worker to the next, transfer the existing right directly. A successful offer makes the recipient responsible for the return, even if it runs much later. A worker that wants to keep reading after dispatch must retain its own right as well. On shutdown, return the rights for accepted frames discarded from a queue.
+
+```java
+static boolean handoff(Frame frame, ArrayBlockingQueue<Frame> inbox) {
+    if (inbox.offer(frame)) return true;
     frame.releaseReference();
-    return;
-}
-int pending = 2;
-try {
-    if (inboxB.offer(frame)) pending--;
-    if (inboxC.offer(frame)) pending--;
-} finally {
-    while (pending-- > 0) frame.releaseReference();
+    return false;
 }
 ```
 
-Each successful delivery carries one right. Each reader returns it once after its final access. For N destinations and a sender that is done, `retainOwnedReferences(N - 1)` adds all extra rights in one atomic update (N ≥ 1). Any worker holding a right can do this. When a queue is drained during shutdown, whoever discards an accepted frame must return its right too. The executable example runs a relay, two readers and a one-frame pool. [WorkerHandoff.java](examples/WorkerHandoff.java)
+## Optional acquisition by checkout id
 
-## 3. Inspect a checkout only if it is still live
-
-An optional diagnostic can receive a Java reference and the capture id without reserving the frame. A slow diagnostic then never holds the pool up while it waits in the queue. Once the diagnostic starts, it can acquire a right for the expected checkout and hold it through the read.
+A diagnostic that may skip retired frames can queue the Java reference and the id observed at publication without holding a right while it waits. `tryUse` runs the supplied check synchronously only if it acquires that checkout. The check can safely read the frame until it returns.
 
 ```java
-boolean inspected = RefTracker.tryUse(frame, captureId, f -> inspect(f.bytes));
+static boolean reportChecksum(Frame frame, String captureId, IntConsumer report) {
+    return RefTracker.tryUse(frame, captureId, f -> report.accept(Arrays.hashCode(f.bytes)));
+}
 ```
 
-A retired capture can be skipped. Successful acquisition protects that capture even if its original owner finishes meanwhile. Remember the id at publication. Reading it from the object when the delayed task wakes up would identify the *current* checkout. Use distinct id values while an old request could still arrive. For mandatory work, send a reserved right as in the first two examples.
+Choose an id distinct from any earlier checkout of the same object that a pending request could name. Reading the id from the frame when the task wakes up would identify the current checkout. For mandatory work, send a reserved right. A direct handoff needs **no id**.
+
+The published API compares `String` values. Reuse a string you already have. For numeric sequences, a primitive `long` can avoid decimal formatting and boxing. In our single-reader prototype, an existing string and a primitive long both reached about 60 M checked acquire/return pairs per second. Formatting an 18-digit number for each lookup reached 40 M/s and allocated 32 B per lookup. [Id benchmark and generic key design](research/checkout-ids/README.md)
 
 ## Supply the pool
 
 ```java
-final class Frame extends RefTracker {
+static final class Frame extends RefTracker {
     final byte[] bytes = new byte[4096];
-    private final ArrayBlockingQueue<Frame> stock;
+    private final ArrayBlockingQueue<Frame> pool;
 
-    Frame(ArrayBlockingQueue<Frame> stock) { this.stock = stock; }
+    Frame(ArrayBlockingQueue<Frame> pool) { this.pool = pool; }
 
     void prepare(String captureId, byte value) {
         Arrays.fill(bytes, value);
         id = captureId;
     }
 
-    @Override protected void release() { stock.add(this); }
+    @Override protected void release() { pool.add(this); }
 }
 ```
 
-Create the frames once. On checkout the producer owns one right. Initialize the payload and id before publishing through a thread-safe channel. In `release()`, clear references to previous payloads if needed **before** offering the frame to the pool. Another checkout can start as soon as the pool receives it. Size this example's stock for all its frames. An empty stock needs an application policy such as waiting or declining new work. The tracker governs lifetime. Concurrent writes to the payload still need their own synchronization.
+Create the frames once and size this pool for all of them. On checkout the producer owns one right. Initialize the payload and, if checked lookups are needed, assign a non-null id before publishing through a thread-safe channel. In `release()`, clear any payload references that should be discarded **before** adding the object to the pool. A new checkout can begin immediately. Concurrent writes to payload data require their own synchronization.
 
 ## API
 
@@ -80,18 +114,20 @@ Create the frames once. On checkout the producer owns one right. Initialize the 
 
 | Member | Contract |
 |---|---|
-| `protected RefTracker()`, `protected volatile String id` | Start with one right. The subclass assigns a non-null checkout id before publication. The tracker clears it before recycling. |
+| `protected RefTracker()`, `protected volatile String id` | Start with one right. For checked acquisition, the subclass assigns a non-null id before publication. The tracker clears it before recycling. |
 | `retainOwnedReference()`, `retainOwnedReferences(int n)` | Already own a right and keep it throughout the call. Success adds one or n rights. A refusal adds none. Zero is a successful no-op. Negative n throws. Each concurrent caller needs its own right. |
 | `releaseReference()` | Return one owned right exactly once. The thread that returns the last one calls the subclass's `release()`. |
-| `releaseReference(String id)` | Same ownership precondition. A mismatched id leaves the count unchanged. Null means unconditional return. Duplicate returns for the same checkout can consume someone else's right. |
+| `releaseReference(String id)` | Same ownership precondition. On a mismatch the holder keeps the right and still owes its return. Null means unconditional return. Duplicate returns for the same checkout can consume someone else's right. |
 | `acquireReference(String id)` | Starting from a possibly stale Java reference, try to acquire one right for that checkout. Returns false on mismatch, retirement or admission limit. Null is invalid. |
 | `RefTracker.tryUse(item, id, action)` | On success, run the action synchronously and return the right even if it throws. Returns false if acquisition failed. |
 | `RefTracker.tryBorrow(item, id)` | Return a thread-confined `Borrow<T>` or null. `get()` requires an open handle on its owner thread. `close()` returns its right and repeated closes are harmless. |
 | `protected abstract void release()` | Implement cleanup and publication back to your pool. A callback can immediately start another checkout. |
 
 ```java
-try (var borrow = RefTracker.tryBorrow(frame, captureId)) {
-    if (borrow != null) inspect(borrow.get().bytes);
+static int readHeaderIfLive(Frame frame, String captureId) {
+    try (var borrow = RefTracker.tryBorrow(frame, captureId)) {
+        return borrow == null ? -1 : Byte.toUnsignedInt(borrow.get().bytes[0]);
+    }
 }
 ```
 
@@ -144,6 +180,6 @@ sh scripts/check.sh
 
 For browsable API documentation, run `javadoc -quiet -d build/javadoc -sourcepath src/main/java reftracker`.
 
-The protocol has a bounded number of its own atomic steps, assuming bounded atomic primitives (wait-free in that model). An owned bulk retain uses one read-modify-write. A return uses at most three. End-to-end timing also includes the JVM, id comparison, any allocation, your callback and pool. Lean proves properties of the counter, overflow, admission, retirement and reuse in abstract models. The mapping to Java and the Java Memory Model is reviewed manually. On JDK 21 and 27, a separate test measured zero allocated bytes over 50,000 publications and 150,000 direct returns after warmup. [Proofs and verification](docs/verification.md)
+Lean proves properties of the counter, overflow, admission, retirement and reuse in abstract models. The mapping to Java and the Java Memory Model is reviewed manually. [Proofs and verification](docs/verification.md)
 
 [MIT License](LICENSE)

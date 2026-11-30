@@ -10,10 +10,15 @@ import java.util.function.Consumer;
  * right. A handoff transfers responsibility for returning the right and leaves the
  * counter unchanged. The final return calls {@link #release()} on the returning thread.
  *
- * <p>Fill the payload and set {@link #id} before publishing the object through a
- * thread-safe channel. A holder may read the payload until it transfers or returns
+ * <p>Fill the payload before publishing the object through a thread-safe channel.
+ * Set {@link #id} before publication if clients will acquire by checkout id. A holder may read the payload until it transfers or returns
  * its right. Coordinate concurrent writes separately. Each right must be returned
  * exactly once, including rights for deliveries that were rejected.
+ *
+ * <p>The counter protocol is wait-free assuming bounded atomic primitives. Transferring
+ * an owned right leaves the counter untouched. Sharing and returning owned rights
+ * allocate no tracker objects on their normal path. JVM scheduling, allocation,
+ * application callbacks and the delivery channel have their own progress properties.
  */
 public abstract class RefTracker {
     private static final long RIGHT = 2L;
@@ -51,7 +56,8 @@ public abstract class RefTracker {
     }
 
     /**
-     * Identifies the current checkout. Assign it before publication and keep it stable
+     * Identifies the current checkout for checked acquisition. Direct handoff may leave it null.
+     * When using an id, assign it before publication and keep it stable
      * until retirement. Choose a value distinct from any checkout a caller may still name.
      * The tracker clears this field before invoking {@link #release()}.
      */

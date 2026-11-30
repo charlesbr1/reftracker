@@ -13,5 +13,6 @@ mkdir -p "$classes/reference" "$classes/current"
 diff -r "$classes/reference" "$classes/current"
 "$JAVA_HOME/bin/javadoc" -quiet -Werror -Xdoclint:all -d "$classes/doc" "$src" src/main/java/reftracker/package-info.java
 "$JAVA_HOME/bin/javac" --release 21 -Xlint:all -Werror -d "$classes" "$src" examples/WorkerHandoff.java
+python3 scripts/check-readme.py
 "$JAVA_HOME/bin/java" -ea -cp "$classes" WorkerHandoff
 sh research/validation/verifier.sh

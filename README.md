@@ -8,15 +8,18 @@ RefTracker helps you manage a **pool of reusable object instances** shared acros
 
 **Java 21+ · no runtime dependencies.** Once initialized, the direct handoff is garbage-less, with **0 locks, 0 tracker allocations per task, 0 payload copies**. Its counter is *wait-free* assuming bounded atomic primitives. Your queue and recycle callback determine how instances are acquired and returned. The example uses locking queues.
 
-[Run the example](#build-and-verify) · [API](#api) · [Choosing a pool](#when-to-use-it) · [Benchmarks](#when-the-slow-task-outlives-its-ring-slot) · [Verification](docs/verification.md)
+[Run the example](#build-and-verify) · [API](#api) · [Animated architecture](docs/architecture.md) · [Choosing a pool](#when-to-use-it) · [Mac mini M4 benchmarks](docs/benchmarks-m4.md) · [Verification](docs/verification.md)
 
 ## From the pool to two workers
 
-Each `WorkItem` instance holds a 4 KiB byte array. The producer borrows an instance, fills its array and sends the same object to two workers through separate inboxes. One reads the first byte and the other computes a checksum. The producer can move on once it has dispatched the work. This pool holds one instance. Preallocate more to allow overlapping checkouts.
+Each `WorkItem` holds a 4 KiB byte array. The producer borrows an instance in `try-with-resources`, fills its array and shares it with two workers through separate inboxes. One reads the first byte and the other computes a checksum. This pool holds one instance. Preallocate more to allow overlapping checkouts.
 
 ```java
+// Create the pool and preallocate one reusable instance.
 var pool = new ArrayBlockingQueue<WorkItem>(1);
 pool.add(new WorkItem(pool));
+
+// Give each worker a queue that carries references to the instances.
 var left = new ArrayBlockingQueue<WorkItem>(1);
 var right = new ArrayBlockingQueue<WorkItem>(1);
 var readers = List.of(left, right);
@@ -24,40 +27,40 @@ var readers = List.of(left, right);
 var header = start(() -> processOne(left, f -> Byte.toUnsignedInt(f.bytes[0])));
 var checksum = start(() -> processOne(right, f -> Arrays.hashCode(f.bytes)));
 
-WorkItem item = pool.take();
-Arrays.fill(item.bytes, (byte) 42);
-int sent = share(item, readers);
+WorkItem item;
+int sent;
+// Borrow an instance and fill its payload before workers can read it.
+try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(pool))) {
+    item = checkout.get();
+    Arrays.fill(item.bytes, (byte) 42);
+    // Give each worker its own right. The try block returns the producer's right.
+    sent = share(item, readers);
+}
 ```
 
-Here `start` launches a worker, `share` gives each accepting inbox one right, and `processOne` returns that right even if processing throws. These helpers belong to the example. It starts two threads for one delivery. For repeated deliveries, keep the workers and inboxes alive across deliveries. After calling `share`, the producer must acquire a new right before accessing the instance again. The instance’s `release()` callback puts it back in the pool once both workers have returned their rights. [Run the complete example](examples/WorkerHandoff.java)
+`share` reserves a right for each worker and returns rights for refused deliveries. The producer’s `try` returns its own right. Each worker uses a separate `try` so its right is also returned if processing throws. The final return calls `release()` and puts the instance back in the pool. Keep the inboxes and workers alive for repeated deliveries. [Run the complete example](examples/WorkerHandoff.java)
 
 ```java
 static int processOne(ArrayBlockingQueue<WorkItem> inbox, ToIntFunction<WorkItem> work)
         throws InterruptedException {
-    WorkItem item = inbox.take();
-    try {
-        return work.applyAsInt(item);
-    } finally {
-        item.releaseReference();
+    try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(inbox))) {
+        return work.applyAsInt(checkout.get());
     }
 }
 ```
 
-Passing a right needs **zero counter updates**. Sharing with more readers takes one atomic update for the batch on success. Returning a right takes at most three atomic read-modify-write operations. The bookkeeping can finish even if another worker stops. That worker’s outstanding right still keeps the instance out of the pool.
+Passing a right needs **zero counter updates**. Sharing with more readers takes one atomic update for the batch on success. The sole holder of an instance with no checkout ID and no pending pin can return it without updating the counter. Other returns take at most three atomic read-modify-write operations. The bookkeeping can finish even if another worker stops. That worker’s outstanding right still keeps the instance out of the pool.
 
-With one preallocated instance and three persistent readers, the allocation check measured **0 bytes** on the producer and readers across 50,000 publications and 150,000 returns after warmup. A successful scoped borrow creates a handle. [Allocation check and JVM settings](docs/verification.md)
+The direct handoff allocation check measured **0 bytes** on the producer and three persistent readers across 50,000 publications and 150,000 returns after warmup. The scoped form shown above creates a small handle for each borrowed right. [Allocation check and JVM settings](docs/verification.md)
 
 ## Sharing and passing a right
 
-To deliver to N workers and give up the producer’s right, reserve N − 1 extra rights *before the first send*. The following helper also returns rights for rejected deliveries. The destination list is fixed during dispatch.
+To share with N workers while the producer keeps its own right, reserve N additional rights *before the first send*. Each successful delivery takes one of those new rights. The destination list stays fixed during dispatch.
 
 ```java
 static int share(WorkItem item, List<ArrayBlockingQueue<WorkItem>> readers) {
     int count = readers.size();
-    if (count == 0 || !item.retainOwnedReferences(count - 1)) {
-        item.releaseReference();
-        return 0;
-    }
+    if (!item.retainOwnedReferences(count)) return 0;
     int sent = 0;
     try {
         for (int i = 0; i < count; i++) {
@@ -83,6 +86,8 @@ static boolean handoff(WorkItem item, ArrayBlockingQueue<WorkItem> inbox) {
 ## Optional acquisition by checkout id
 
 A diagnostic that may skip completed checkouts can queue the Java reference and the id observed at publication without holding a right while it waits. `tryUse` runs the supplied check synchronously only if it acquires that checkout. The check can safely read the instance until it returns.
+
+Group work on the same checkout in one `tryUse` action to share the cost of acquisition and return. The action keeps its right until it finishes. Acquire separately when each task must check whether the checkout is still accessible at the start of its work.
 
 ```java
 static boolean reportChecksum(WorkItem item, String captureId, IntConsumer report) {
@@ -118,6 +123,20 @@ static final class WorkItem extends RefTracker {
 ```
 
 Choose the class and pool size in your application. Here `WorkItem` extends `RefTracker` directly. The text benchmark uses a tracked wrapper that owns a `StringBuilder`. Create the pooled instances once and size the pool for all of them. On checkout the producer owns one right. Initialize the payload and, if checked lookups are needed, set a numeric or non-null text id before publishing through a thread-safe channel. In `release()`, clear any payload references that should be discarded **before** adding the object to the pool. A new checkout can begin immediately. Concurrent writes to payload data require their own synchronization.
+
+A bounded queue supports checkout and out-of-order return. A fixed array can also publish whether each slot is available, using a bitmap or a flag per slot. The specialized stocks measured here use one checkout thread and allow returns on several threads. [M4 stock and transport comparison](docs/benchmarks-m4-pool.md)
+
+### Choose what happens when the stock is empty
+
+| Policy | Producer call |
+|---|---|
+| Wait for an instance, interruptibly | `PoolCheckout.takeOrWait(stock)` on a `BlockingQueue` |
+| Throw `NoSuchElementException` immediately | `PoolCheckout.takeOrThrow(stock)` |
+| Use a new instance outside the pool | `PoolCheckout.takeOrAllocate(stock, TemporaryFrame::new)` |
+
+`takeOrAllocate` polls the queue once and calls the supplier only when that poll finds no instance. The supplier can create an ordinary Java object, or a tracked temporary object whose final `release()` leaves it outside the pool so the GC can reclaim it. [Runnable example](examples/PoolExhaustion.java) · [Helper source and Javadoc](src/main/java/reftracker/PoolCheckout.java)
+
+For `try-with-resources`, `PoolCheckout.scoped(...)` transfers the right returned by any of the three methods to a `Borrow` handle. The handle returns that right when closed on its owning thread.
 
 ## API
 
@@ -216,6 +235,19 @@ mvn package
 javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java examples/WorkerHandoff.java
 java -ea -cp build/example WorkerHandoff
 ```
+
+### Optional four-slot SPSC transport
+
+This example uses a single producer and a single consumer, the relay. Its four-slot array carries references and uses JDK acquire/release operations. An asynchronous reader can keep an instance after the relay has freed the slot. The relay waits actively and drains accepted rights on shutdown after an error. [Runnable example](examples/SpscWorkerHandoff.java) · [Architecture and capacity](docs/architecture.md) · [M4 memory measurements](docs/footprint.md)
+
+Build the Maven JAR, then compile and run the example with Java 21 or later.
+
+```sh
+javac --release 21 -cp target/reftracker-0.9.0.jar -d build/spsc-example examples/SpscWorkerHandoff.java
+java -ea -cp build/spsc-example:target/reftracker-0.9.0.jar SpscWorkerHandoff
+```
+
+### Verification suite
 
 The check script compiles the packaged class and example, checks Javadoc, checks binary compatibility with a text-only client, and runs bytecode and concurrency tests on the published class. Set `JAVA_HOME` to a full JDK. Python 3.9+ is also required.
 

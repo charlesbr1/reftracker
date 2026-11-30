@@ -1,4 +1,7 @@
 import Lifted
+import Contracts
+import OwnedCounter
+import Volatile
 
 namespace RefTracker.Bridge.Values
 
@@ -9,6 +12,7 @@ structure Input where
   current : Nat
   read : Nat → Word
   fields : CheckoutKey.Fields
+  pins : Nat → Word
 
 inductive V where
   | self | rightsHandle | exception | message
@@ -59,7 +63,12 @@ private def parts : Term → Option (String × List Term)
   | _ => none
 
 private def guardValue (s : String) : List V → Option Bool
-  | [.text x] => if s == "ifnull" then some x.isNone else none
+  | [.text x] => match s with
+    | "ifnull" => some x.isNone
+    | "ifnonnull" => some (!x.isNone)
+    | _ => none
+  | [.bool x] => if s == "ifne" then some x else none
+  | [.word x] => if s == "ifeq" then some (x == 0) else none
   | [.compare a b] => match s with
     | "ifne" => some (a != b)
     | "ifeq" => some (a == b)
@@ -95,6 +104,7 @@ private def run (i : Input) (key : Bool) : Path → Env → Option (Nat × Word)
     | "read numericId:J", [.self] => go (.word i.fields.number)
     | "read current:Lreftracker/RefTracker$Cell;", [.self] => go (.cell i.current)
     | "read reftracker/RefTracker$Cell.rights:J", [.cell c] => go (.word (i.read c))
+    | "read reftracker/RefTracker$Cell.pins:J", [.cell c] => go (.word (i.pins c))
     | "equals", [.text (some x),.text y] => go (.bool (decide (some x = y)))
     | "new IllegalArgumentException", [] => go .exception
     | "init IllegalArgumentException", [.exception,.message] => run i key rest env credit tests
@@ -144,7 +154,7 @@ private def batchCases (i : Input) : List (Option (List Bool × Result)) :=
 private theorem key_paths (i : Input) :
     matchesPaths.map (fun p => run i true p [] none []) = keyCases i := by
   cases i with
-  | mk t n k c read f =>
+  | mk t n k c read f pins =>
     cases t <;> rfl
 
 private theorem batch_paths (i : Input) :
@@ -157,7 +167,7 @@ theorem key_equivalence (i : Input) :
   unfold executePaths
   rw [key_paths]
   cases i with
-  | mk t n k c read f =>
+  | mk t n k c read f pins =>
     cases t <;> by_cases zero : n = 0 <;> by_cases same : f.number = n <;>
       simp [keyCases, choose, enabled, matchesJava, List.findSome?, passed, zero, same, bne] <;> simp_all
 
@@ -175,7 +185,7 @@ theorem key_unique (i : Input) :
     (((matchesPaths.map (fun p => run i true p [] none [])).filterMap enabled).length = 1) := by
   rw [key_paths]
   cases i with
-  | mk t n k c read f =>
+  | mk t n k c read f pins =>
     cases t <;> by_cases zero : n = 0 <;> by_cases same : f.number = n <;>
       simp [keyCases,enabled,List.filterMap,passed,zero,same,bne] <;> simp_all
 
@@ -186,7 +196,85 @@ theorem batch_unique (i : Input) :
     by_cases room : (i.read i.current >>> 1).toInt ≤ ((4294967295 : Word) - BitVec.ofInt 64 i.additional).toInt <;>
     simp [batchCases,enabled,List.filterMap,passed,pos,zero,room] <;> simp_all
 
+/-- Evaluate the complete compiled shortcut without treating its guards as axioms. -/
+def soleVerdict (i : Input) : Option Result :=
+  enabled (run i true Contracts.solePath [] none [])
+
+private def soleTests (i : Input) : List Bool :=
+  [!(i.pins i.current != 0), !i.fields.zero, !(i.fields.number != 0),
+   !(!i.fields.text.isNone), true, !(i.read i.current != 2)]
+
+private theorem sole_path_values (i : Input) :
+    run i true Contracts.solePath [] none [] = some (soleTests i, .bool true) := by rfl
+
+theorem sole_value_condition (i : Input) :
+    soleVerdict i = some (.bool true) ↔
+    i.read i.current = 2 ∧ i.fields.text = none ∧ i.fields.number = 0 ∧
+    i.fields.zero = false ∧ i.pins i.current = 0 := by
+  unfold soleVerdict
+  rw [sole_path_values]
+  cases text : i.fields.text <;> cases zero : i.fields.zero <;>
+    by_cases count : i.read i.current = 2 <;> by_cases number : i.fields.number = 0 <;>
+    by_cases pins : i.pins i.current = 0 <;>
+      simp [soleTests, enabled, passed, text, zero, count, number, pins, bne,
+        and_assoc, and_left_comm, and_comm]
+
+/-- The caller still owns its right during the shortcut's reads. The fields
+    are observations of one stable checkout, rather than an atomic triple. -/
+theorem sole_snapshot (i : Input) {s : OwnedCounter.S} (ready : OwnedCounter.Reach s)
+    (returned : soleVerdict i = some (.bool true)) (observed : i.read i.current = OwnedCounter.raw s)
+    (live : Option CheckoutKey.Key) (encoded : i.fields = CheckoutKey.encode live) :
+    s.rights = 1 ∧ live = none ∧ i.pins i.current = 0 := by
+  obtain ⟨count, text, number, zero, pins⟩ := (sole_value_condition i).mp returned
+  have countNat : (OwnedCounter.raw s).toNat = 2 := by
+    simpa using congrArg BitVec.toNat (observed.symm.trans count)
+  refine ⟨(OwnedCounter.raw_small_matches ready).2.1.mp countNat, ?_, pins⟩
+  cases live with
+  | none => rfl
+  | some key =>
+    cases key with
+    | text str => simp [encoded, CheckoutKey.encode] at text
+    | number n =>
+      have isZero : n = (0 : Word) := by simpa [encoded, CheckoutKey.encode] using number
+      subst n
+      simp [encoded, CheckoutKey.encode] at zero
+
+/-- Possible rights-changing operations by a competitor on the stable checkout.
+    Its caller owns one counted right throughout the shortcut. Checked work
+    admitted in an older checkout is governed by the separate reuse theorem. -/
+inductive Competes (rights : Nat) (fields : CheckoutKey.Fields) : Prop where
+  | owned (another : 1 < rights)
+  | checked (query : CheckoutKey.Key) (accepted : CheckoutKey.accepts fields query)
+
+theorem sole_preserves_ready_word (i : Input) {s : OwnedCounter.S} (ready : OwnedCounter.Reach s)
+    (returned : soleVerdict i = some (.bool true)) (observed : i.read i.current = OwnedCounter.raw s)
+    (live : Option CheckoutKey.Key) (encoded : i.fields = CheckoutKey.encode live) :
+    ¬ Competes s.rights i.fields ∧ OwnedCounter.raw s = OwnedCounter.raw ⟨1, 0, []⟩ := by
+  obtain ⟨one, absent, _⟩ := sole_snapshot i ready returned observed live encoded
+  constructor
+  · intro competing
+    cases competing with
+    | owned another => omega
+    | checked query accepted =>
+      have key : CheckoutKey.accepts (CheckoutKey.encode none) query := by
+        simpa [encoded, absent] using accepted
+      have impossibility := (CheckoutKey.accepts_iff none query).mp key
+      simp at impossibility
+  · simp [OwnedCounter.raw, one]
+
+/-- The sole-right read observes the preceding write in the supplied JVM
+    synchronization order. Safe pool publication is a separate client action. -/
+theorem sole_volatile_observation (i : Input) {writes : Reuse.Log Word} {tick : Nat}
+    (returned : soleVerdict i = some (.bool true))
+    (observed : Volatile.Reads writes tick (i.read i.current)) :
+    Reuse.before writes tick = 2 :=
+  (Volatile.observation observed).trans ((sole_value_condition i).mp returned).1
+
 #print axioms key_equivalence
 #print axioms batch_equivalence
+#print axioms sole_value_condition
+#print axioms sole_snapshot
+#print axioms sole_preserves_ready_word
+#print axioms sole_volatile_observation
 
 end RefTracker.Bridge.Values

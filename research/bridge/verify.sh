@@ -11,7 +11,7 @@ cp "$here"/*.lean "$here/../ordre/CheckoutKey.lean" "$here/../ordre/Reutilisatio
     "$here/../preuve/OwnedCounter.lean" "$here/../validation/PhysicalPins.lean" "$build/"
 cd "$build"
 export LEAN_PATH="$build"
-for module in CheckoutKey Reutilisation OwnedCounter PhysicalPins Pins Volatile JointHistory PinProjection Trace JvmPaths Lifted ProbeStrands ProbeBudget BudgetProjection Values Refinement Contracts Progress Retirement CloseRefinement; do
+for module in CheckoutKey Reutilisation OwnedCounter PhysicalPins Pins Volatile JointHistory PinProjection Trace JvmPaths Lifted ProbeStrands ProbeBudget BudgetProjection Contracts Values Refinement Progress Retirement CloseRefinement; do
     "$LEAN" -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 

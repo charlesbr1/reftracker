@@ -15,6 +15,8 @@ mutants = [
     ('reuse a pinned cell', 'if (cell.pins != 0)', 'if (cell.pins == 0)', 'Refinement', 'extracted_retire'),
     ('grant an expired ticket', 'return ticket == PROBE_LIMIT - 1;', 'return ticket != PROBE_LIMIT - 1;', 'Contracts', 'ticket_gate'),
     ('drop the revival mark', 'Cell.SEALED);', '0L);', 'Contracts', 'probe_accounting'),
+    ('take the no-write shortcut for numeric zero', '!zeroId && cell.pins == 0',
+     'zeroId && cell.pins == 0', 'Contracts', 'sole_unkeyed_path'),
 ]
 for i, (label, original, replacement, module, theorem) in enumerate(mutants):
     if source.count(original) != 1:

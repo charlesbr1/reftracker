@@ -11,6 +11,7 @@ shasum -a 256 "$src"
 "$JAVA_HOME/bin/javac" --release 21 -Xlint:all -Werror --add-modules jdk.jdi -g -d "$classes" "$src" ./*.java
 "$j" -ea -cp "$classes" reftracker.VerifierDirect
 "$j" -ea -cp "$classes" reftracker.NumericCheckout
+"$j" -ea -cp "$classes" reftracker.VerifierKeyless
 python3 bytecode.py "$classes"
 for scenario in single credit close tickets; do
     "$j" -ea --add-modules jdk.jdi -cp "$classes" reftracker.ExceptionalPins "$scenario"

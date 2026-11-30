@@ -32,15 +32,20 @@ public final class RearmementSuspendu {
         Thread.ofPlatform().daemon().name("closer-A").start(closer);
         closer.get(10,TimeUnit.SECONDS);
         require(item.returns==1 && pins.getLong(cell)==1 && current.get(item)==cell && item.id==null);
+        // The old probe remains pinned to this physical cell while a complete
+        // checkout without a key starts and ends on the same pooled instance.
+        require(!item.acquireReference("A") && !item.acquireReference(0L));
+        item.releaseReference();
+        require(item.returns==2 && item.id==null && pins.getLong(cell)==1);
         item.id="B";
         republished();
         require(!weak.get(10,TimeUnit.SECONDS) && pins.getLong(cell)==0);
         require(item.acquireReference("B"));
         item.releaseReference();
-        require(item.returns==1);
-        item.releaseReference();
         require(item.returns==2);
-        System.out.println("OK stale probe pins between empty snapshot and in-place reset; rejects after next publication on same cell");
+        item.releaseReference();
+        require(item.returns==3);
+        System.out.println("OK late stale pin survives an entire keyless checkout and rejects after republication");
     }
 
     public static void main(String[] args) throws Exception {

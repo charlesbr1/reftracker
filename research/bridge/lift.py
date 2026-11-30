@@ -298,7 +298,7 @@ def main():
         ('getBorrow','public T get()','()Lreftracker/RefTracker;',{0:'this'}),
         ('closeBorrow','public void close()','()V',{0:'this'}),
         ('initBorrow','private reftracker.RefTracker$Borrow(T)',f'({ROOT})V',{0:'this',1:'item'}),
-        ('borrowNew','private static <T extends reftracker.RefTracker> reftracker.RefTracker$Borrow<T> borrowAcquired(T)',
+        ('borrowNew','static <T extends reftracker.RefTracker> reftracker.RefTracker$Borrow<T> borrowAcquired(T)',
          f'({ROOT}){BORROW}',{0:'item'}),
         ('acquireText','public final boolean acquireReference(java.lang.String)',f'({STRING})Z',{0:'this',1:'text'}),
         ('acquireLong','public final boolean acquireReference(long)','(J)Z',{0:'this',1:'number'}),

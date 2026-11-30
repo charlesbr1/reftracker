@@ -8,15 +8,18 @@ RefTracker permet de gérer un **pool d’instances réutilisables** partagées 
 
 **Java 21+ · aucune dépendance à l’exécution.** Après initialisation, le transfert direct est *garbage-less*, avec **0 verrou, 0 allocation du tracker par tâche, 0 copie du contenu**. Le compteur est *wait-free* si les primitives atomiques sont bornées. Les propriétés de l’emprunt et du retour au pool dépendent de la file et du callback choisis. Les files de l’exemple prennent un verrou.
 
-[Exécuter l’exemple](#compiler-et-vérifier) · [API](#api) · [Choix du pool](#choisir-selon-lusage) · [Benchmarks](#quand-la-tâche-lente-survit-à-sa-case-dans-lanneau) · [Vérification](docs/verification.md)
+[Exécuter l’exemple](#compiler-et-vérifier) · [API](#api) · [Architecture animée](docs/architecture.fr.md) · [Choix du pool](#choisir-selon-lusage) · [Benchmarks sur Mac mini M4](docs/benchmarks-m4.fr.md) · [Vérification](docs/verification.md)
 
 ## Du pool à deux workers
 
-Dans cet exemple, chaque instance de `WorkItem` contient un tableau de 4 Kio. Le producteur emprunte une instance, remplit son tableau et transmet le même objet à deux workers, chacun dans sa propre file. L’un lit le premier octet et l’autre calcule une somme de contrôle. Le producteur peut poursuivre son travail dès l’envoi. Le pool contient ici une seule instance. En préallouer plusieurs permet de traiter plusieurs emprunts simultanément.
+Chaque `WorkItem` contient un tableau de 4 Kio. Le producteur emprunte une instance dans un `try-with-resources`, remplit le tableau et partage l’instance avec deux workers, chacun dans sa propre file. L’un lit le premier octet et l’autre calcule une somme de contrôle. Le pool contient ici une seule instance. En préallouer plusieurs permet de traiter plusieurs emprunts simultanément.
 
 ```java
+// Create the pool and preallocate one reusable instance.
 var pool = new ArrayBlockingQueue<WorkItem>(1);
 pool.add(new WorkItem(pool));
+
+// Give each worker a queue that carries references to the instances.
 var left = new ArrayBlockingQueue<WorkItem>(1);
 var right = new ArrayBlockingQueue<WorkItem>(1);
 var readers = List.of(left, right);
@@ -24,40 +27,40 @@ var readers = List.of(left, right);
 var header = start(() -> processOne(left, f -> Byte.toUnsignedInt(f.bytes[0])));
 var checksum = start(() -> processOne(right, f -> Arrays.hashCode(f.bytes)));
 
-WorkItem item = pool.take();
-Arrays.fill(item.bytes, (byte) 42);
-int sent = share(item, readers);
+WorkItem item;
+int sent;
+// Borrow an instance and fill its payload before workers can read it.
+try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(pool))) {
+    item = checkout.get();
+    Arrays.fill(item.bytes, (byte) 42);
+    // Give each worker its own right. The try block returns the producer's right.
+    sent = share(item, readers);
+}
 ```
 
-Ici, `start` lance un worker, `share` confie un droit à chaque file qui accepte l’objet et `processOne` rend ce droit même si le traitement lève une exception. Ces fonctions appartiennent à l’exemple, qui lance deux threads pour un envoi. Pour les envois suivants, conserver les mêmes workers et les mêmes files. Après `share`, le producteur doit acquérir un nouveau droit avant d’accéder de nouveau à l’instance. Une fois les deux droits rendus, le callback `release()` remet l’instance dans le pool. [Exemple complet exécutable](examples/WorkerHandoff.java)
+`share` réserve un droit par worker et rend les droits des envois refusés. Le `try` du producteur rend son propre droit à la sortie du bloc. Chaque worker utilise aussi un `try` pour rendre son droit même si le traitement lève une exception. Le dernier retour appelle `release()` et remet l’instance au pool. Pour les envois suivants, conserver les mêmes workers et les mêmes files. [Exemple complet exécutable](examples/WorkerHandoff.java)
 
 ```java
 static int processOne(ArrayBlockingQueue<WorkItem> inbox, ToIntFunction<WorkItem> work)
         throws InterruptedException {
-    WorkItem item = inbox.take();
-    try {
-        return work.applyAsInt(item);
-    } finally {
-        item.releaseReference();
+    try (var checkout = PoolCheckout.scoped(PoolCheckout.takeOrWait(inbox))) {
+        return work.applyAsInt(checkout.get());
     }
 }
 ```
 
-Transmettre un droit demande **zéro mise à jour du compteur**. Un partage réussi avec plusieurs lecteurs demande une seule mise à jour atomique pour tout le lot. Rendre un droit prend au plus trois lectures-modifications-écritures atomiques. Le comptage peut se terminer même si un autre worker s’arrête. Le droit conservé par ce worker empêche toujours la remise au pool.
+Transmettre un droit demande **zéro mise à jour du compteur**. Un partage réussi avec plusieurs lecteurs demande une seule mise à jour atomique pour tout le lot. Le détenteur du dernier droit peut remettre l’instance au pool sans mise à jour du compteur si l’emprunt n’a pas d’identifiant et qu’aucune sonde ne protège la cellule. Les autres retours demandent au plus trois lectures-modifications-écritures atomiques. Le comptage peut se terminer même si un autre worker s’arrête. Le droit conservé par ce worker empêche toujours la remise au pool.
 
-Avec une instance préallouée et trois lecteurs persistants, le test d’allocation a mesuré **0 octet** sur le producteur et les lecteurs pendant 50 000 publications et 150 000 restitutions après échauffement. Un emprunt réussi par `tryBorrow` crée un handle. [Mesure d’allocation et paramètres de la JVM](docs/verification.md)
+Le test de transfert direct a mesuré **0 octet** sur le producteur et trois lecteurs persistants pendant 50 000 publications et 150 000 restitutions après échauffement. La forme `try-with-resources` ci-dessus crée un petit handle pour chaque droit emprunté. [Mesure d’allocation et paramètres de la JVM](docs/verification.md)
 
 ## Partager ou transmettre un droit
 
-Pour servir N workers en leur cédant le droit du producteur, réserver N − 1 droits supplémentaires *avant le premier envoi*. Cette fonction rend aussi les droits des envois refusés. La liste des destinataires reste fixe pendant l’envoi.
+Pour partager avec N workers tout en gardant le droit du producteur, réserver N droits supplémentaires *avant le premier envoi*. Chaque envoi accepté prend un de ces nouveaux droits. La liste des destinataires reste fixe pendant l’envoi.
 
 ```java
 static int share(WorkItem item, List<ArrayBlockingQueue<WorkItem>> readers) {
     int count = readers.size();
-    if (count == 0 || !item.retainOwnedReferences(count - 1)) {
-        item.releaseReference();
-        return 0;
-    }
+    if (!item.retainOwnedReferences(count)) return 0;
     int sent = 0;
     try {
         for (int i = 0; i < count; i++) {
@@ -83,6 +86,8 @@ static boolean handoff(WorkItem item, ArrayBlockingQueue<WorkItem> inbox) {
 ## Acquisition facultative par id d’emprunt
 
 Un diagnostic qui peut ignorer un emprunt terminé met en file la référence Java et l’id mémorisé à la publication. Il ne réserve aucun droit en attendant. `tryUse` exécute le contrôle sur le thread appelant si cet emprunt est encore accessible. Le contrôle peut lire l’instance pendant cet appel.
+
+Regrouper le travail sur un même emprunt dans une action `tryUse` mutualise le coût d’acquisition et de restitution. L’action conserve son droit jusqu’à sa fin. Acquérir séparément lorsque chaque tâche doit vérifier que l’emprunt est encore accessible au début de son traitement.
 
 ```java
 static boolean reportChecksum(WorkItem item, String captureId, IntConsumer report) {
@@ -118,6 +123,20 @@ static final class WorkItem extends RefTracker {
 ```
 
 L’application choisit la classe des instances et la taille du pool. Ici, `WorkItem` hérite directement de `RefTracker`. Dans le benchmark texte, l’instance suivie contient un `StringBuilder`. Créer les instances une fois et dimensionner le pool pour les contenir toutes. À l’emprunt, le producteur possède un droit. Il initialise le contenu et, si la prise par id est utilisée, choisit un nombre ou une chaîne non nulle comme id avant de publier à travers un canal thread-safe. Dans `release()`, effacer les références aux données à abandonner **avant** de remettre l’instance au pool. Un nouvel emprunt peut commencer aussitôt. Des écritures concurrentes dans l’instance nécessitent leur propre synchronisation.
+
+Une file bornée prend en charge les emprunts et les retours dans le désordre. Un stock à tableau fixe peut aussi publier la disponibilité de chaque case, par exemple avec un masque ou un indicateur par case. Les variantes spécialisées mesurées ici réservent l’emprunt à un seul thread et acceptent des retours sur plusieurs threads. [Comparaison des stocks et des transports sur M4](docs/benchmarks-m4-pool.fr.md)
+
+### Choisir quoi faire quand le stock est vide
+
+| Politique | Appel du producteur |
+|---|---|
+| Attendre une instance, avec interruption possible | `PoolCheckout.takeOrWait(stock)` sur une `BlockingQueue` |
+| Lever immédiatement `NoSuchElementException` | `PoolCheckout.takeOrThrow(stock)` |
+| Allouer une instance hors du pool | `PoolCheckout.takeOrAllocate(stock, TemporaryFrame::new)` |
+
+`takeOrAllocate` tente un seul emprunt et appelle le fournisseur uniquement si le stock est vide au moment du `poll()`. Le fournisseur peut créer un objet Java ordinaire ou une instance temporaire suivie par RefTracker. Dans ce dernier cas, son `release()` final la laisse hors du pool pour que le GC puisse la collecter. [Exemple exécutable](examples/PoolExhaustion.java) · [Code et Javadoc](src/main/java/reftracker/PoolCheckout.java)
+
+Pour `try-with-resources`, `PoolCheckout.scoped(...)` transfère le droit obtenu par l’une des trois méthodes à un `Borrow`. Le handle rend ce droit quand son thread le ferme.
 
 ## API
 
@@ -216,6 +235,19 @@ mvn package
 javac --release 21 -d build/example src/main/java/reftracker/RefTracker.java examples/WorkerHandoff.java
 java -ea -cp build/example WorkerHandoff
 ```
+
+### Transport SPSC facultatif à quatre cases
+
+Cet exemple utilise un producteur et un consommateur, le relais. Son tableau de quatre cases transporte des références avec les opérations acquire/release du JDK. Un lecteur asynchrone peut conserver une instance après la libération de la case par le relais. Le relais attend activement et rend les droits déjà acceptés si une erreur interrompt le traitement. [Exemple exécutable](examples/SpscWorkerHandoff.java) · [Architecture et capacité](docs/architecture.fr.md) · [Mémoire mesurée sur le M4](docs/footprint.fr.md)
+
+Construire le JAR Maven, puis compiler et lancer l’exemple avec Java 21 ou plus récent.
+
+```sh
+javac --release 21 -cp target/reftracker-0.9.0.jar -d build/spsc-example examples/SpscWorkerHandoff.java
+java -ea -cp build/spsc-example:target/reftracker-0.9.0.jar SpscWorkerHandoff
+```
+
+### Suite de vérification
 
 Le script vérifie la Javadoc, l’exemple, la compatibilité binaire d’un ancien client texte et les entrelacements concurrents sur la classe publiée. Définir `JAVA_HOME` vers un JDK complet et installer Python 3.9+.
 

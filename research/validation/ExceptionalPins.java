@@ -1,14 +1,16 @@
 package reftracker;
 
 import com.sun.jdi.Bootstrap;
-import com.sun.jdi.ObjectReference;
 import com.sun.jdi.LongValue;
+import com.sun.jdi.ObjectReference;
+import com.sun.jdi.ReferenceType;
 import com.sun.jdi.event.BreakpointEvent;
 import com.sun.jdi.event.ClassPrepareEvent;
 import com.sun.jdi.event.EventSet;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
 import com.sun.jdi.request.EventRequest;
+import com.sun.jdi.request.EventRequestManager;
 import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.concurrent.Callable;
@@ -17,6 +19,8 @@ import java.util.concurrent.TimeUnit;
 
 /** Exercises the fault boundary separately from the ordinary-interleaving tests. */
 public final class ExceptionalPins {
+    private static final int OWNED_CLOSE_CAS = 83;
+    private static final int ZERO_CLOSE_CAS = 123;
     static final InternalError FAULT = new InternalError("injected probe error");
     static final class Item extends RefTracker {
         int callbacks;
@@ -42,6 +46,19 @@ public final class ExceptionalPins {
         var f = type.getDeclaredField(name);
         f.setAccessible(true);
         return f;
+    }
+    private static void breakpoint(EventRequestManager requests, ReferenceType type, String method, int pc) {
+        var target = type.methodsByName(method).get(0);
+        var location = target.locationOfCodeIndex(pc);
+        check(location != null, "missing breakpoint at " + method + ":" + pc);
+        if (method.equals("tryRetire")) {
+            // A JDI location can point into an operand. Only patch the CAS invocation opcode.
+            check(Byte.toUnsignedInt(target.bytecodes()[pc]) == 0xb6,
+                    "expected invokevirtual at tryRetire:" + pc);
+        }
+        var bp = requests.createBreakpointRequest(location);
+        bp.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+        bp.enable();
     }
     static void fault(Item item, String actor) throws Exception {
         boolean delivered = launch(actor, () -> {
@@ -162,24 +179,31 @@ public final class ExceptionalPins {
                 for (var event : events) {
                     if (event instanceof ClassPrepareEvent ready) {
                         var type = ready.referenceType();
-                        if (type.name().endsWith("$Cell")) {
-                            if (scenario.equals("tickets")) {
-                                var loc = type.methodsByName("admitProbe").get(0).locationOfCodeIndex(24);
-                                var bp = requests.createBreakpointRequest(loc);
-                                bp.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
-                                bp.enable();
+                        switch (type.name()) {
+                            case "reftracker.RefTracker$Cell" -> {
+                                if (scenario.equals("tickets")) breakpoint(requests, type, "admitProbe", 24);
                             }
-                            continue;
-                        }
-                        String[] methods = type.name().equals("reftracker.RefTracker")
-                                ? new String[]{"acquireById", "acquireById", "acquireById", "tryRetire", "tryRetire"}
-                                : new String[]{"resumeOld", "resumeNew"};
-                        long[] pcs = methods.length == 5 ? new long[]{41, 68, 161, 44, 84} : new long[]{0, 0};
-                        for (int i = 0; i < methods.length; i++) {
-                            var loc = type.methodsByName(methods[i]).get(0).locationOfCodeIndex(pcs[i]);
-                            var bp = requests.createBreakpointRequest(loc);
-                            bp.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
-                            bp.enable();
+                            case "reftracker.RefTracker" -> {
+                                switch (scenario) {
+                                    case "single" -> breakpoint(requests, type, "acquireById", 41);
+                                    case "credit" -> {
+                                        breakpoint(requests, type, "acquireById", 68);
+                                        breakpoint(requests, type, "acquireById", 161);
+                                    }
+                                    case "close" -> {
+                                        breakpoint(requests, type, "acquireById", 68);
+                                        breakpoint(requests, type, "tryRetire", OWNED_CLOSE_CAS);
+                                        breakpoint(requests, type, "tryRetire", ZERO_CLOSE_CAS);
+                                    }
+                                    case "tickets" -> { }
+                                    default -> throw new AssertionError("unknown scenario: " + scenario);
+                                }
+                            }
+                            case "reftracker.ExceptionalPins" -> {
+                                if (!scenario.equals("single")) breakpoint(requests, type, "resumeOld", 0);
+                                if (scenario.equals("close")) breakpoint(requests, type, "resumeNew", 0);
+                            }
+                            default -> throw new AssertionError("unexpected class: " + type.name());
                         }
                     } else if (event instanceof BreakpointEvent hit) {
                         String actor = hit.thread().name();
@@ -198,7 +222,8 @@ public final class ExceptionalPins {
                         } else if (method.equals("resumeOld") || method.equals("resumeNew")) {
                             parked.remove(method.equals("resumeOld") ? "old" : "new").resume();
                         } else if ((actor.equals("old") || actor.equals("new")) &&
-                                (pc == 161 || pc == 44 || pc == 84 || method.equals("admitProbe"))) {
+                                (pc == 161 || pc == OWNED_CLOSE_CAS || pc == ZERO_CLOSE_CAS ||
+                                        method.equals("admitProbe"))) {
                             check(parked.put(actor, events) == null, "actor already parked");
                             hold = true;
                             process.getOutputStream().write(1);

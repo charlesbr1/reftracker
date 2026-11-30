@@ -3,3 +3,5 @@
 research/bench/mail/RefTracker.java -text
 research/bench/mesures/sources/MAIL_2017/RefTracker.java -text
 research/bench/mesures-serie/sources/MAIL_2017/RefTracker.java -text
+# The M4 manifest identifies raw artifacts by their exact bytes.
+benchmarks/results-m4/** -text

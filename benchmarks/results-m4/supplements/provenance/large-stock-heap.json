@@ -1,0 +1,76 @@
+{
+  "configuration": {
+    "provenance": {
+      "git_revision": "f4f68ceb97d05daf86ae6c632f372ba1276e6566",
+      "java_version": "java 27.0.1.1 2026-11-17\nJava(TM) SE Runtime Environment (build 27.0.1.1+4-22)\nJava HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing)",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "performance_cores": 4,
+        "efficiency_cores": 6,
+        "memory_bytes": 17179869184,
+        "model": "Mac16,10",
+        "system": "Darwin",
+        "system_version": "27.0.1",
+        "system_build": "26A434",
+        "architecture": "arm64"
+      },
+      "source_sha256": "44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709",
+      "fixture_sha256": "a48045f94282d75c8cd5fe58c4b185ce5b00da35d9f24e0e06604213e3be7e7c",
+      "common_runner_sha256": "b7d43d56bbed159a25c6433f7bcf3bd7b16b6002ae3439a67ee4e6bb4f73bcf6",
+      "storage": "ArrayBlockingQueue"
+    },
+    "stocks": [
+      [
+        16,
+        1000000
+      ],
+      [
+        64,
+        64
+      ],
+      [
+        64,
+        4096
+      ],
+      [
+        64,
+        65536
+      ],
+      [
+        64,
+        1000000
+      ],
+      [
+        4096,
+        16384
+      ],
+      [
+        65536,
+        1024
+      ],
+      [
+        1048576,
+        32
+      ]
+    ],
+    "storage": "ArrayBlockingQueue",
+    "samples_each": 5,
+    "jvm_args": [
+      "-Xms512m",
+      "-Xmx512m",
+      "-XX:+UseG1GC",
+      "-XX:-ExplicitGCInvokesConcurrent",
+      "-XX:-DisableExplicitGC"
+    ],
+    "rounds": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "seed": 768996
+  },
+  "started_utc": "2026-11-30T03:34:28+00:00",
+  "completed_utc": "2026-11-30T03:34:31+00:00"
+}

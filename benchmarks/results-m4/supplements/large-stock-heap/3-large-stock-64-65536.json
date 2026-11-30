@@ -1,0 +1,23 @@
+{
+  "payload_bytes": 64,
+  "instances": 65536,
+  "storage": "ArrayBlockingQueue",
+  "baseline_samples_bytes": [
+    1295024,
+    1295128,
+    1295128,
+    1295128,
+    1295128
+  ],
+  "stock_samples_bytes": [
+    12043784,
+    12043784,
+    12043784,
+    12043784,
+    12043784
+  ],
+  "heap_used_baseline_bytes": 1295128,
+  "heap_used_stock_bytes": 12043784,
+  "live_heap_delta_bytes": 10748656,
+  "heap_max_bytes": 536870912
+}

@@ -1,0 +1,8 @@
+{
+  "reference_revision": "b1730fe3bbe53592593a10f9ec796d60d41c8cc5",
+  "candidate_revision": "f4f68ceb97d05daf86ae6c632f372ba1276e6566",
+  "source_sha256": {
+    "baseline": "85e7065ebaaeeca9d24aed252d43fc9cd4eef18641efcb0f23f1b9f506e1de62",
+    "sole-fused": "44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709"
+  }
+}

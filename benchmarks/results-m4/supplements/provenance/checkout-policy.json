@@ -1,0 +1,187 @@
+{
+  "configuration": {
+    "provenance": {
+      "git_revision": "f4f68ceb97d05daf86ae6c632f372ba1276e6566",
+      "java_version": "java 27.0.1.1 2026-11-17\nJava(TM) SE Runtime Environment (build 27.0.1.1+4-22)\nJava HotSpot(TM) 64-Bit Server VM (build 27.0.1.1+4-22, mixed mode, sharing)",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "performance_cores": 4,
+        "efficiency_cores": 6,
+        "memory_bytes": 17179869184,
+        "model": "Mac16,10",
+        "system": "Darwin",
+        "system_version": "27.0.1",
+        "system_build": "26A434",
+        "architecture": "arm64"
+      },
+      "source_sha256": "44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709",
+      "checkout_policy_sha256": "30d9487b09fbeb4d2832fca19bcef2a025cde67f7e391d7566f4774da32463f4",
+      "fixture_sha256": "681e0c8a8349dad0d398d11b2686b0fc460a4f0b295448d77b52f04da8efdb8a",
+      "common_runner_sha256": "b7d43d56bbed159a25c6433f7bcf3bd7b16b6002ae3439a67ee4e6bb4f73bcf6",
+      "storage": "ArrayBlockingQueue",
+      "stock_capacity": 16,
+      "payload_bytes": 64
+    },
+    "cases": [
+      {
+        "name": "checkout-policy-takeOrWait-manual-available-1",
+        "benchmark": "bench.PoolCheckoutPolicy.manualTakeOrWait",
+        "pipelines": 1,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrWait-manual-available-3",
+        "benchmark": "bench.PoolCheckoutPolicy.manualTakeOrWait",
+        "pipelines": 3,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrWait-helper-available-1",
+        "benchmark": "bench.PoolCheckoutPolicy.helperTakeOrWait",
+        "pipelines": 1,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrWait-helper-available-3",
+        "benchmark": "bench.PoolCheckoutPolicy.helperTakeOrWait",
+        "pipelines": 3,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrThrow-manual-available-1",
+        "benchmark": "bench.PoolCheckoutPolicy.manualTakeOrThrow",
+        "pipelines": 1,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrThrow-manual-available-3",
+        "benchmark": "bench.PoolCheckoutPolicy.manualTakeOrThrow",
+        "pipelines": 3,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrThrow-helper-available-1",
+        "benchmark": "bench.PoolCheckoutPolicy.helperTakeOrThrow",
+        "pipelines": 1,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrThrow-helper-available-3",
+        "benchmark": "bench.PoolCheckoutPolicy.helperTakeOrThrow",
+        "pipelines": 3,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrAllocate-manual-available-1",
+        "benchmark": "bench.PoolCheckoutPolicy.manualTakeOrAllocate",
+        "pipelines": 1,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrAllocate-manual-available-3",
+        "benchmark": "bench.PoolCheckoutPolicy.manualTakeOrAllocate",
+        "pipelines": 3,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrAllocate-helper-available-1",
+        "benchmark": "bench.PoolCheckoutPolicy.helperTakeOrAllocate",
+        "pipelines": 1,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrAllocate-helper-available-3",
+        "benchmark": "bench.PoolCheckoutPolicy.helperTakeOrAllocate",
+        "pipelines": 3,
+        "parameters": {
+          "stock": "available"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrAllocate-manual-empty-1",
+        "benchmark": "bench.PoolCheckoutPolicy.manualTakeOrAllocate",
+        "pipelines": 1,
+        "parameters": {
+          "stock": "empty"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrAllocate-manual-empty-3",
+        "benchmark": "bench.PoolCheckoutPolicy.manualTakeOrAllocate",
+        "pipelines": 3,
+        "parameters": {
+          "stock": "empty"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrAllocate-helper-empty-1",
+        "benchmark": "bench.PoolCheckoutPolicy.helperTakeOrAllocate",
+        "pipelines": 1,
+        "parameters": {
+          "stock": "empty"
+        }
+      },
+      {
+        "name": "checkout-policy-takeOrAllocate-helper-empty-3",
+        "benchmark": "bench.PoolCheckoutPolicy.helperTakeOrAllocate",
+        "pipelines": 3,
+        "parameters": {
+          "stock": "empty"
+        }
+      }
+    ],
+    "rounds": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "seed": 768996,
+    "jvm_args": [
+      "-Xms256m",
+      "-Xmx256m",
+      "-XX:+UseG1GC"
+    ],
+    "jmh_args": [
+      "-f",
+      "1",
+      "-wi",
+      "3",
+      "-w",
+      "250ms",
+      "-i",
+      "4",
+      "-r",
+      "300ms",
+      "-foe",
+      "true",
+      "-prof",
+      "gc"
+    ]
+  },
+  "started_utc": "2026-11-30T03:39:40+00:00",
+  "completed_utc": "2026-11-30T03:42:09+00:00"
+}

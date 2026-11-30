@@ -32,6 +32,9 @@ LABELS = {
     'producer-1': ('1 producer', '1 producteur'),
     'producer-3': ('3 producers', '3 producteurs'),
     'producer-9': ('9 producers', '9 producteurs'),
+    'producer-16': ('16 producers', '16 producteurs'),
+    'producer-32': ('32 producers', '32 producteurs'),
+    'producer-64': ('64 producers', '64 producteurs'),
 }
 
 
@@ -89,7 +92,7 @@ def core_scenario(name, title, method, threads, params, heap):
 
 
 def experiments(include_parity=False, include_minimal_transport=False, include_ring_scale=False,
-                include_pool_topology=False, include_multi_producer=False):
+                include_pool_topology=False, include_multi_producer=False, include_ring_producers=False):
     directory = 'core'
     rounds = range(1, 4)
     yield Experiment(
@@ -146,6 +149,8 @@ def experiments(include_parity=False, include_minimal_transport=False, include_r
         yield pool_topology_experiment(rounds)
     if include_multi_producer:
         yield multi_producer_experiment(rounds)
+    if include_ring_producers:
+        yield ring_producer_experiment(rounds)
 
 
 def ring_scale_experiment(rounds):
@@ -153,7 +158,7 @@ def ring_scale_experiment(rounds):
     for size, readers in product((64, 4096), (1, 3, 9, 16, 32, 64)):
         cases = tuple(Case(
             f'ring-{readers}-{size}-{mode}', mode, 'baseline', 'bench.ScalableRingFanout.publish', 1,
-            {'mode': mode, 'size': str(size), 'readers': str(readers)}, '256m',
+            {'mode': mode, 'size': str(size), 'readers': str(readers), 'publication': 'single'}, '256m',
         ) for mode in report.RING_MODES)
         title = report.columns(report.payload(size), report.reader_label(readers))
         scenarios.append(Scenario(title, cases, 'native'))
@@ -167,6 +172,29 @@ def ring_scale_experiment(rounds):
          'chaque charge utile. L’application fait tourner un producteur et 1, 3, 9, 16, 32 ou 64 lecteurs en attente active. '
          'Au-delà de dix threads actifs, le M4 partage ses cœurs entre plusieurs threads. '
          'Disruptor natif sert de témoin apparié. La case redevient libre quand tous les lecteurs fixes ont terminé.'),
+        report.VOLUME, tuple(scenarios), rounds,
+    )
+
+
+def ring_producer_experiment(rounds):
+    scenarios = []
+    for size, producers in product((64, 4096), (1, 3, 9, 16, 32, 64)):
+        cases = tuple(Case(
+            f'ring-producers-{producers}-{size}-{mode}', mode, 'baseline', 'bench.ScalableRingFanout.publish', producers,
+            {'mode': mode, 'size': str(size), 'readers': '3', 'publication': 'multi'}, '256m',
+        ) for mode in report.RING_MODES)
+        title = report.columns(report.payload(size), LABELS[f'producer-{producers}'])
+        scenarios.append(Scenario(title, cases, 'native'))
+    return Experiment(
+        'ring-producers', 'pool-ring-producers', ('Concurrent producers on one ring', 'Producteurs concurrents sur un seul anneau'),
+        ('JMH runs 1, 3, 9, 16, 32 or 64 publishers on one 64-slot Disruptor multi-producer ring. Three fixed '
+         'readers each scan the full payload. Publishers claim sixteen slots per batch and wait for its readers. '
+         'The paired control is Disruptor native with the same number of publishers. The one-publisher row '
+         'also uses the multi-producer ring to keep that comparison consistent.',
+         'JMH lance 1, 3, 9, 16, 32 ou 64 producteurs sur un même anneau Disruptor multiproducteur de 64 cases. '
+         'Trois lecteurs fixes parcourent chacun toute la charge utile. Chaque producteur réserve seize cases '
+         'par lot et attend ses lecteurs. Le témoin apparié est Disruptor natif au même nombre de producteurs. '
+         'Même avec un producteur, ce banc conserve le mode multiproducteur.'),
         report.VOLUME, tuple(scenarios), rounds,
     )
 
@@ -203,15 +231,15 @@ def multi_producer_experiment(rounds):
         cases = tuple(Case(
             f'multi-producer-{instances}-{producers}', f'producer-{producers}', 'baseline',
             'bench.MultiProducerPool.checkout', producers, {'instances': str(instances)}, '256m',
-        ) for producers in (1, 3, 9))
+        ) for producers in (1, 3, 9, 16, 32, 64))
         title = (f'{instances} {"instance" if instances == 1 else "instances"}',) * 2
         scenarios.append(Scenario(title, cases, 'producer-1'))
     return Experiment(
         'multi-producer', 'pool-multi-producer', ('Concurrent producers on one pool', 'Producteurs concurrents sur un seul pool'),
-        ('One, three or nine JMH producer threads borrow from the same ArrayBlockingQueue stock. Each fills and '
+        ('Between one and 64 JMH producer threads borrow from the same ArrayBlockingQueue stock. Each fills and '
          'checks a 64-byte instance and returns it before starting another checkout. Each producer holds its own '
          'instance while it works, without an intermediate transport. The paired control uses one producer.',
-         'Un, trois ou neuf threads producteurs JMH empruntent au même stock ArrayBlockingQueue. Chacun remplit '
+         'De un à 64 threads producteurs JMH empruntent au même stock ArrayBlockingQueue. Chacun remplit '
          'puis vérifie 64 octets et rend l’instance avant son prochain emprunt. Chaque producteur détient sa propre '
          'instance pendant le traitement. Cette boucle utilise le pool directement. Le cas avec un seul producteur '
          'sert de témoin apparié.'),
@@ -316,7 +344,8 @@ def load(root):
                                   include_minimal_transport=(root / 'minimal-transport').is_dir(),
                                   include_ring_scale=(root / 'ring-scale').is_dir(),
                                   include_pool_topology=(root / 'pool-topology').is_dir(),
-                                  include_multi_producer=(root / 'multi-producer').is_dir()):
+                                  include_multi_producer=(root / 'multi-producer').is_dir(),
+                                  include_ring_producers=(root / 'ring-producers').is_dir()):
         directory = root / experiment.directory
         files = expected.setdefault(directory, set())
         panels = []

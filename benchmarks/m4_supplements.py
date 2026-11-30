@@ -28,6 +28,7 @@ JMH_ARGS = ('-f', '1', '-wi', '3', '-w', '250ms', '-i', '4', '-r', '300ms', '-fo
 STOCK_SIZES = (64, 4096)
 TRANSPORT_SIZES = (*STOCK_SIZES, 1048576)
 RING_MODES = ('native', 'tracked', 'monitor', 'netty', 'jetty', 'gc')
+THREAD_COUNTS = (1, 3, 9, 16, 32, 64)
 
 
 @dataclass(frozen=True)
@@ -58,17 +59,20 @@ GROUPS = {
                        ('disruptor', 'arrayBlockingQueue')),
     'minimal-transport': cases('MinimalTransport', 'minimal', TRANSPORT_SIZES, 'transport',
                                ('disruptor', 'arrayBlockingQueue', 'spscArray', 'spscLocal')),
-    # A ring has one JMH producer thread. The state starts its own reader threads.
+    # JMH threads publish. The shared ring state starts its own reader threads.
     'ring-scale': tuple(Case(f'ring-{readers}-{size}-{mode}', 'bench.ScalableRingFanout.publish', 1,
-                             {'readers': str(readers), 'size': str(size), 'mode': mode})
-                        for readers, size, mode in product((1, 3, 9, 16, 32, 64), STOCK_SIZES, RING_MODES)),
+                             {'readers': str(readers), 'size': str(size), 'mode': mode, 'publication': 'single'})
+                        for readers, size, mode in product(THREAD_COUNTS, STOCK_SIZES, RING_MODES)),
+    'ring-producers': tuple(Case(f'ring-producers-{producers}-{size}-{mode}', 'bench.ScalableRingFanout.publish',
+                                 producers, {'readers': '3', 'size': str(size), 'mode': mode, 'publication': 'multi'})
+                            for producers, size, mode in product(THREAD_COUNTS, STOCK_SIZES, RING_MODES)),
     'pool-topology': tuple(Case(f'pool-topology-{instances}-{workers}-{sharing}', 'bench.PoolTopology.publish', 1,
                                 {'instances': str(instances), 'workers': str(workers), 'sharing': sharing})
                            for instances, workers, sharing in product((1, 16, 64), (1, 3, 9), ('single', 'shared'))
                            if workers > 1 or sharing == 'single'),
     'multi-producer': tuple(Case(f'multi-producer-{instances}-{producers}', 'bench.MultiProducerPool.checkout',
                                  producers, {'instances': str(instances)})
-                            for instances, producers in product((1, 16, 64), (1, 3, 9))),
+                            for instances, producers in product((1, 16, 64), THREAD_COUNTS)),
 }
 
 

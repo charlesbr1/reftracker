@@ -240,6 +240,47 @@ public final class VerifierDirect {
         }
     }
 
+    static void duplicateScopedReturn() throws Exception {
+        var f = new Frame();
+        var scoped = RefTracker.tryBorrow(f, "A");
+        require(scoped != null);
+        var entered = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var reader = executor.submit(() -> {
+                entered.countDown();
+                await(finish);
+                require(f.returns.get() == 0 && "A".equals(f.id));
+                f.releaseReference(); // The initial right was transferred to this reader.
+            });
+            try {
+                await(entered);
+                scoped.close();
+                scoped.close();
+                require(f.returns.get() == 0);
+            } finally {
+                finish.countDown();
+            }
+            reader.get(10, TimeUnit.SECONDS);
+            require(f.returns.get() == 1);
+        }
+
+        f.id = "B";
+        var next = RefTracker.tryBorrow(f, "B");
+        require(next != null);
+        f.releaseReference();
+        scoped.close();
+        require(f.returns.get() == 1);
+        f.onRecycle = () -> {
+            next.close(); // Reentry while the outer close is still unwinding.
+            throw new IllegalStateException("recycle");
+        };
+        expect(IllegalStateException.class, next::close);
+        next.close();
+        require(f.returns.get() == 2);
+        System.out.println("Duplicate scoped close preserves a reader's right, reuse and callback failure");
+    }
+
     static void continuousAcquisition() throws Exception {
         var f=new Frame();
         var start=new CountDownLatch(1);
@@ -270,7 +311,7 @@ public final class VerifierDirect {
     }
 
     public static void main(String[] args) throws Exception {
-        boundaries(); rawUnsignedBoundary(); scoped(); shared(); continuousAcquisition(); publicationById(); partialSubmission(); callbackReentry();
+        boundaries(); rawUnsignedBoundary(); scoped(); duplicateScopedReturn(); shared(); continuousAcquisition(); publicationById(); partialSubmission(); callbackReentry();
         System.out.println("OK bounded admission through the real watermark, "
                 + "three unregistered owners, visible writes, one final recycle, rejection and reentry");
     }

@@ -12,6 +12,10 @@ pool = (production/'PoolCheckout.java').read_text()
 jdk = Path(os.environ['JAVA_HOME']) / 'bin'
 lean = os.environ['LEAN']
 mutants = [
+    ('invoke recycle twice', 'if (tryRetire()) release();', 'if (tryRetire()) { release(); release(); }',
+     'JavaReturns', 'outer_sites'),
+    ('clear the handle after returning its right', 'owner = null;\n            held.releaseReference();',
+     'held.releaseReference();\n            owner = null;', 'BorrowClose', 'clear_before_call'),
     ('reload the current cell before credit', 'Cell.RIGHTS.getAndAdd(cell, RIGHT);',
      'Cell.RIGHTS.getAndAdd(current, RIGHT);', 'CapturedReceiver', 'inspected'),
     ('throw instead of polling on fallback', 'T instance = stock.poll();', 'T instance = stock.remove();', 'PoolContracts', 'poll_once'),

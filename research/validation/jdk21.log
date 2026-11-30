@@ -1,7 +1,8 @@
 java 21.0.1 2023-10-17 LTS
 Java(TM) SE Runtime Environment (build 21.0.1+12-LTS-29)
 Java HotSpot(TM) 64-Bit Server VM (build 21.0.1+12-LTS-29, mixed mode, sharing)
-44ec7366792424931599b11e31cc478bb54d6338a1dcad2688aa4310c6623709  ../../src/main/java/reftracker/RefTracker.java
+89c9cf2aa7522dd148ffbb9dc060bf26a092e460a71c61f7c379a7809550da19  ../../src/main/java/reftracker/RefTracker.java
+Duplicate scoped close preserves a reader's right, reuse and callback failure
 OK 80000 valid id acquisitions from four virtual and four platform threads; no spurious refusal
 OK bounded admission through the real watermark, three unregistered owners, visible writes, one final recycle, rejection and reentry
 OK numeric and text keys, idle zero, signed limits, scoped and exceptional returns

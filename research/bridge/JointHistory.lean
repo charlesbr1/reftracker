@@ -7,6 +7,7 @@ abbrev Word := BitVec 64
 /-- Object identity is part of a Java field location, even after detachment. -/
 inductive Loc where
   | rights (cell : Nat) | pins (cell : Nat) | starts (cell : Nat) | standby (cell : Nat)
+  | owner (handle : Nat)
   | current (item : Nat) | text (item : Nat) | number (item : Nat) | zero (item : Nat)
   deriving DecidableEq
 

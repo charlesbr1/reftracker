@@ -14,7 +14,7 @@ cp "$here"/*.lean "$here/../ordre/CheckoutKey.lean" "$here/../ordre/Reutilisatio
     "$here/../preuve/OwnedCounter.lean" "$here/../validation/PhysicalPins.lean" "$build/"
 cd "$build"
 export LEAN_PATH="$build"
-for module in CheckoutKey Reutilisation OwnedCounter PhysicalPins Volatile JointHistory Synchronization Trace JvmPaths Lifted CapturedReceiver ProbeBudget BudgetProjection ProbeCalls ProbeExecution LiveThreads ProbeDecoder PoolContracts Contracts Values Refinement Progress Retirement ReturnExecution CloseRefinement CheckoutRights JavaReturns PendingReturns CallbackPrefix ReturnMemory RearmReturns RevivalPin BorrowClose; do
+for module in CheckoutKey Reutilisation OwnedCounter PhysicalPins Volatile JointHistory Synchronization Trace JvmPaths Lifted CapturedReceiver ProbeBudget BudgetProjection ProbeCalls ProbeExecution LiveThreads ProbeDecoder PoolContracts Contracts Values Refinement Progress Retirement ReturnExecution CloseRefinement CheckoutRights JavaReturns PendingReturns CallbackPrefix ReturnMemory ReturnProjection CounterDecoder RearmReturns RevivalPin BorrowClose; do
     "$LEAN" -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 

@@ -12,6 +12,8 @@ pool = (production/'PoolCheckout.java').read_text()
 jdk = Path(os.environ['JAVA_HOME']) / 'bin'
 lean = os.environ['LEAN']
 mutants = [
+    ('overwrite a live counter in the id setter', 'id = Objects.requireNonNull(key, "key");',
+     'current.rights = RIGHT; id = Objects.requireNonNull(key, "key");', 'CounterDecoder', 'compiled_sites'),
     ('invoke recycle twice', 'if (tryRetire()) release();', 'if (tryRetire()) { release(); release(); }',
      'JavaReturns', 'outer_sites'),
     ('clear the handle after returning its right', 'owner = null;\n            held.releaseReference();',

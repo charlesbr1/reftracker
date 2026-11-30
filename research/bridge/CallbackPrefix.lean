@@ -37,7 +37,7 @@ private theorem mapped (rs : List Row) : physical (rs.map Event.instruction) = r
     count (rs.map Event.instruction) = 0 := by
   induction rs <;> simp_all [physical,count,Event.bytecode]
 
-private theorem full (c : Call) : physical (events c) = c.actions ∧ count (events c) = dispatches c.parent := by
+theorem full (c : Call) : physical (events c) = c.actions ∧ count (events c) = dispatches c.parent := by
   have atMost : dispatches c.parent ≤ 1 := by
     have bound : ∀ p ∈ releasePaths, dispatches p ≤ 1 :=
       List.all_eq_true.mp (by decide : releasePaths.all (fun p => decide (dispatches p ≤ 1)) = true) |> fun h p hp => of_decide_eq_true (h p hp)
@@ -72,7 +72,7 @@ inductive Running : List Event → Prop
   | invocation {es out} (c : Call) (n : Nat) (other : Running es)
       (order : Merge ((events c).take n) es out) : Running out
 
-private theorem memory_merge {xs ys zs : List Event} (order : Merge xs ys zs) :
+theorem memory_merge {xs ys zs : List Event} (order : Merge xs ys zs) :
     Merge (physical xs) (physical ys) (physical zs) ∧ count zs = count xs + count ys := by
   induction order with
   | nil => exact ⟨.nil,rfl⟩
